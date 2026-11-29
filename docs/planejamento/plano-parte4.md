@@ -9,7 +9,7 @@
 | Escopo de API | **Implementar todos os endpoints dos contratos da Parte 2**: 90 operações, das quais 18 já existem; faltam 72, mais os endpoints novos da seção 7 |
 | Front | **React + Vite**, uma aplicação com duas áreas (`/prefeitura` e `/produtor`) e um painel `/demo`, servida por um contêiner NGINX atrás do gateway |
 | LLM | **Modelo local com Ollama**, em contêiner no compose |
-| Roteiro da demonstração | A definir pelo grupo |
+| Formato da apresentação | **Vídeo gravado, sem áudio**, com o grupo narrando ao vivo por cima (confirmado com o professor); divisão na seção 9 |
 
 ### 1.1 Proposta técnica para o LLM (confirmar no primeiro teste)
 
@@ -88,7 +88,7 @@
 - [ ] **D-06:** área `/prefeitura` (portal, tela larga): editais, propostas, plano de alocação, homologação, acompanhamento das compras, capacidades e recebimento.
 - [ ] **D-07:** área `/produtor` (layout de celular): editais, ofertas, propostas, compras e a tela do assistente.
 - [ ] **D-08:** painel `/demo` para a apresentação: linha do tempo da SAGA por compra, compras confirmadas e canceladas, acompanhamento (CQRS) atualizando e indicadores do assistente.
-- [ ] **D-09:** script de dados de demonstração (prefeitura, escolas, editais, produtores, ofertas e uma escola sem capacidade para a falha).
+- [ ] **D-09:** script de dados de demonstração, com tudo o que a seção 9.1 lista, para que cada trecho do vídeo possa ser gravado de forma independente.
 - [ ] **D-10:** README: como subir tudo do zero, incluindo o download dos modelos do Ollama.
 
 **Aceite:** a demonstração inteira é feita pelo navegador em `http://localhost:8080`, sem precisar do terminal, exceto para evidenciar os bancos separados.
@@ -244,3 +244,100 @@ O acompanhamento (CQRS) só traz a etapa atual (`etapaSaga`). Para o painel most
 4. `docker compose up -d --build` precisa continuar subindo tudo a partir da `main` depois de cada merge.
 5. Senhas e configurações só no `.env`; o `.env.example` é atualizado junto com cada variável nova.
 6. Na apresentação, os três falam sobre a própria frente e precisam conseguir responder sobre as dos outros (a arguição é nominal).
+
+## 9. Vídeo da apresentação
+
+**Formato:** o vídeo roda sem áudio e o grupo explica ao vivo por cima dele. Cada pessoa **grava sozinha os próprios trechos**, no próprio computador, e **narra esses mesmos trechos** na apresentação.
+
+### 9.1 Ponto de partida comum
+
+Todo trecho começa do mesmo estado, para que ninguém dependa da gravação de outra pessoa:
+
+1. Sistema subido do zero: `docker compose down -v` e `docker compose up -d --build --wait`.
+2. Script de dados de demonstração (D-09) executado. Ele precisa criar:
+   - uma prefeitura, escolas e produtores com ofertas;
+   - **um edital publicado com propostas recebidas, pronto para homologar** (trecho 3);
+   - **uma escola sem capacidade logística** e uma proposta para ela, pronta para homologar (trecho 4);
+   - compras já existentes, para o acompanhamento ter conteúdo (trecho 5);
+   - os documentos do PNAE já ingeridos na base vetorial (trechos 6 e 7).
+3. Modelo do Ollama aquecido: uma pergunta de teste antes de gravar, porque a primeira resposta é mais lenta.
+
+### 9.2 Trechos
+
+| # | Trecho | Grava e narra | O que aparece na tela | Duração | Item da avaliação |
+|---|---|---|---|---|---|
+| 1 | Abertura e arquitetura | Daniel | Diagrama geral ([`09-visao-geral-arquitetura.md`](../parte2/09-visao-geral-arquitetura.md)) e a tabela da seção 9.4 | ~1,5 min | Contexto |
+| 2 | Sistema no ar, fluxo e BFF | Daniel | `docker compose ps` com tudo *healthy* → pelo front, a prefeitura publica um edital e o produtor envia uma proposta → acesso sem login recusado (`401`) → dashboard da prefeitura e tela inicial do produtor lado a lado (BFFs com respostas diferentes) | ~3 min | Ponta a ponta (20%) |
+| 3 | SAGA: caminho feliz | José | Homologação → painel `/demo` com a linha do tempo: demanda ✓ → oferta ✓ → entrega ✓ → compra confirmada | ~1,5 min | SAGA (20%) |
+| 4 | SAGA: falha e compensação | José | **O clique que provoca a falha** (homologar para a escola sem capacidade) → linha do tempo: entrega ✗ → oferta liberada → demanda liberada → compra cancelada → terminal com o saldo devolvido no banco de cada serviço | ~2,5 min | SAGA (20%) + bancos separados |
+| 5 | CQRS | Camily | Acompanhamento antes da escrita → a escrita → a mesma tela atualizada → consulta na tabela de leitura | ~1,5 min | CQRS (10%) |
+| 6 | Assistente: RAG e tool | Camily | Pergunta sobre o PNAE → resposta com as fontes → "tem edital aberto para arroz?" → a tool traz editais reais | ~2 min | RAG (20%) + LangChain (10%) |
+| 7 | Assistente: resiliência e números | Camily | Pergunta repetida vinda do cache → `docker compose stop ollama` → nova pergunta respondida pelo fallback → painel de métricas → tabela da avaliação das 5 perguntas e da análise de custo | ~2,5 min | LLM resiliente (15%) |
+
+Total aproximado: **14 minutos**. Se for preciso encurtar, reduzir primeiro os trechos 1 e 2. Para equilibrar o tempo de fala, o trecho 1 pode ser dividido: Camily narra a correção da devolutiva e Daniel o restante.
+
+### 9.3 O que cada um grava
+
+#### Daniel — trechos 1 e 2 (~4,5 min)
+
+| Trecho | Tela | O que gravar |
+|---|---|---|
+| 1. Abertura e arquitetura | Documento | Diagrama geral em [`09-visao-geral-arquitetura.md`](../parte2/09-visao-geral-arquitetura.md) e a tabela da seção 9.4 |
+| 2. Fluxo e BFF | Terminal ou Docker Desktop | Contêineres no ar (`docker compose ps`) |
+| | Front | Prefeitura publicando um edital; produtor enviando uma proposta |
+| | Navegador (F12, aba Network) ou terminal (`curl`) | Acesso sem login recusado com `401` |
+| | Front | Dashboard da prefeitura e tela inicial do produtor, lado a lado |
+
+**Preparar antes:** o script de dados (D-09) e as duas áreas do front abertas em abas separadas.
+
+#### José — trechos 3 e 4 (~4 min)
+
+| Trecho | Tela | O que gravar |
+|---|---|---|
+| 3. SAGA: caminho feliz | Front | Homologação e linha do tempo no painel `/demo` até a compra confirmada |
+| 4. SAGA: falha | Front | O clique que provoca a falha (escola sem capacidade) e a linha do tempo com as compensações |
+| | Terminal | Consulta no banco de cada serviço mostrando o saldo e a produção devolvidos (bancos separados) |
+
+**Preparar antes:** os comandos SQL de cada banco num arquivo de texto, prontos para copiar.
+
+#### Camily — trechos 5, 6 e 7 (~6 min)
+
+| Trecho | Tela | O que gravar |
+|---|---|---|
+| 5. CQRS | Front | Acompanhamento antes da escrita, a escrita e a mesma tela atualizada |
+| | Terminal (opcional) | Consulta na tabela de leitura `acompanhamento_compra` |
+| 6. RAG e tool | Front | Pergunta sobre o PNAE com as fontes; pergunta sobre editais abertos com a tool |
+| 7. Resiliência e números | Front | Pergunta repetida vinda do cache |
+| | Terminal ou Docker Desktop | Parar o Ollama (`docker compose stop ollama`) |
+| | Front | Nova pergunta respondida pelo fallback; painel de métricas |
+| | Documento | Tabela da avaliação das 5 perguntas e análise de custo |
+
+**Preparar antes:** modelo aquecido, perguntas de teste escritas num arquivo e os documentos de avaliação e custo prontos.
+
+### 9.4 O que mudou na arquitetura desde a Parte 3 (trecho 1)
+
+| Parte 3 | Parte 4 |
+|---|---|
+| 13 contêineres | Mais 4: `frontend`, `assistente`, `pg-assistente` e `ollama` |
+| RabbitMQ no ar, sem uso | Transportando a SAGA e os eventos do CQRS |
+| SAGA, outbox e CQRS só projetados | Implementados e demonstrados |
+| Sem diagrama geral | Visão geral e SAGA aplicada (correção da devolutiva) |
+| Sem interface | Portal da prefeitura, app do produtor e painel de demonstração |
+| Redes: borda, aplicação, mensageria e dados | Mais `ia` (assistente ↔ Ollama) e `dados-assistente` |
+
+### 9.5 Como gravar
+
+1. **Gravação de tela:** Win + Alt + R (Xbox Game Bar, já vem no Windows) ou OBS, em 1080p.
+2. **Fonte grande:** zoom no navegador (Ctrl + `+`) e no terminal.
+3. **Com pausas:** parar 3 a 5 segundos em cada resultado importante (resposta da API, passo da SAGA mudando). É nessa pausa que a explicação ao vivo acontece.
+4. **Começar do ponto comum** (seção 9.1) antes de cada trecho.
+5. **Nome dos arquivos:** `parte4-01-abertura.mp4`, `parte4-02-fluxo.mp4`, `parte4-03-saga-sucesso.mp4`, `parte4-04-saga-falha.mp4`, `parte4-05-cqrs.mp4`, `parte4-06-rag.mp4`, `parte4-07-resiliencia.mp4`.
+6. **Montagem:** juntar no Clipchamp (vem no Windows) ou tocar os arquivos em sequência.
+7. **Sem segredos na tela:** nada de `.env`, `docker compose config` sem `--quiet` ou `docker inspect` completo.
+
+### 9.6 Na apresentação
+
+- Quem gravou o trecho é quem narra.
+- Manter o vídeo dividido por trechos, ou com marcações de tempo, para voltar rápido a um ponto quando o professor perguntar.
+- Cada um precisa saber explicar os trechos dos outros, porque a arguição é nominal.
+- Depois da apresentação, colocar o vídeo final no repositório e o link no README, como na Parte 3.
