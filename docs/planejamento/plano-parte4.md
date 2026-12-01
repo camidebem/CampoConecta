@@ -61,7 +61,7 @@
 
 *Já construiu o modelo base dos serviços, Editais, Ofertas e os bancos.*
 
-- [ ] **C-01:** Editais: `GET /escolas`, `PATCH /editais/{id}`, `POST /editais/{id}/publicacoes`, `POST /editais/{id}/encerramentos`. → [`editais.openapi.json`](../parte2/openapi/editais.openapi.json)
+- [x] **C-01:** Editais: `GET /escolas`, `PATCH /editais/{id}`, `POST /editais/{id}/publicacoes`, `POST /editais/{id}/encerramentos`. → [`editais.openapi.json`](../parte2/openapi/editais.openapi.json)
 - [ ] **C-02:** Ofertas: `PATCH /produtores/{id}`, `PATCH /ofertas/{id}`, `GET /reservas/{id}` (este depois da tabela `reserva_oferta` de J-06). → [`ofertas.openapi.json`](../parte2/openapi/ofertas.openapi.json)
 - [ ] **C-03:** Compras, leitura: `GET /propostas`, `GET /compras`, `GET /compras/{id}`. → [`compras.openapi.json`](../parte2/openapi/compras.openapi.json)
 - [ ] **C-04:** Entregas, consultas: `GET /capacidades`, `PATCH /capacidades/{id}`, `GET /entregas`, `GET /entregas/{id}`. → [`entregas.openapi.json`](../parte2/openapi/entregas.openapi.json)
