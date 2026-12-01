@@ -44,10 +44,10 @@
 *Já construiu Compras, Entregas, o RabbitMQ e o compose.*
 
 - [ ] **J-01:** outbox + relay nos serviços (tabela `outbox`, publicação com *publisher confirm*, backoff). → [`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §7
-- [ ] **J-02:** inbox + consumidor com idempotência por `messageId`, retry e DLQ. → [`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §8–§9
+- [ ] **J-02:** inbox + consumidor com idempotência por `messageId`, retry e DLQ. O consumidor deve ser **reutilizável**: recebe um tipo de mensagem e uma função que aplica o efeito na mesma transação da inbox. O projetor do CQRS (C-05) usa esse mesmo consumidor e a mesma tabela `inbox` de Compras. → [`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §8–§9
 - [ ] **J-03:** planos de alocação em Compras: `POST /planos-alocacao`, `GET /planos-alocacao`, `GET /planos-alocacao/{id}`, `PATCH /planos-alocacao/{id}`. → [`compras.openapi.json`](../parte2/openapi/compras.openapi.json)
-- [ ] **J-04:** homologação `POST /planos-alocacao/{id}/homologacoes` (`202`), que insere as compras na tabela `compra` (criada em C-13) e inicia as SAGAs. → [`05-saga.md`](../parte2/05-saga.md) §3
-- [ ] **J-05:** orquestrador: `saga_compra`, `saga_operacao`, avanço passo a passo e compensações em ordem inversa. → [`05-saga.md`](../parte2/05-saga.md) §4–§6
+- [ ] **J-04:** homologação `POST /planos-alocacao/{id}/homologacoes` (`202`), que insere as compras na tabela `compra` (criada em C-13) e inicia as SAGAs. A coluna `snapshot` deve seguir o schema `SnapshotProposta` do contrato de Compras: `{"editalTitulo", "escolaId", "escolaNome", "produtorNome", "produto", "snapshotAt"}`, copiado da proposta (é o que `GET /compras` devolve, C-03). → [`05-saga.md`](../parte2/05-saga.md) §3
+- [ ] **J-05:** orquestrador: `saga_compra`, `saga_operacao`, avanço passo a passo e compensações em ordem inversa. `saga_compra` segue o modelo da Parte 2 ([`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §3.3), com `compra_id` único e `estado` (`EM_ANDAMENTO`, `COMPENSANDO`, `CONCLUIDA`, `CANCELADA`): é de onde `GET /compras` lê o `estadoSaga` (C-03). → [`05-saga.md`](../parte2/05-saga.md) §4–§6
 - [ ] **J-06:** participantes: `AlocarDemanda`/`LiberarDemanda` (Editais), `ReservarOferta`/`LiberarOferta` (Ofertas), `AgendarEntrega`/`CancelarAgendamento` (Entregas), com `UPDATE` condicional; cria as tabelas `alocacao_demanda` e `agendamento` e **grava** em `reserva_oferta` e `entrega`, que já existem (criadas em C-13). → [`06-mensagens.md`](../parte2/06-mensagens.md) §3
 - [ ] **J-07:** eventos para a projeção: `CompraCriada`, `SagaProgrediu`, `CompraConfirmada`, `CompraCancelada`. → [`03-cqrs.md`](../parte2/03-cqrs.md) §4
 - [ ] **J-08:** cenário de falha reproduzível: escola sem capacidade logística na janela → `AgendamentoRejeitado` → `LiberarOferta` → `LiberarDemanda` → Compra `CANCELADA`. → [`05-saga.md`](../parte2/05-saga.md) §8
@@ -63,9 +63,9 @@
 
 - [x] **C-01:** Editais: `GET /escolas`, `PATCH /editais/{id}`, `POST /editais/{id}/publicacoes`, `POST /editais/{id}/encerramentos`. → [`editais.openapi.json`](../parte2/openapi/editais.openapi.json)
 - [x] **C-02:** Ofertas: `PATCH /produtores/{id}`, `PATCH /ofertas/{id}`, `GET /reservas/{id}` (lê a tabela `reserva_oferta` de C-13). → [`ofertas.openapi.json`](../parte2/openapi/ofertas.openapi.json)
-- [ ] **C-03:** Compras, leitura: `GET /propostas`, `GET /compras`, `GET /compras/{id}`. → [`compras.openapi.json`](../parte2/openapi/compras.openapi.json)
+- [ ] **C-03:** Compras, leitura: `GET /propostas`, `GET /compras`, `GET /compras/{id}`. As consultas de compra leem `compra` (C-13) e o `estadoSaga` de `saga_compra` (J-05), e montam os links HATEOAS do contrato; `GET /propostas` não depende de ninguém. → [`compras.openapi.json`](../parte2/openapi/compras.openapi.json)
 - [x] **C-04:** Entregas, consultas: `GET /capacidades`, `PATCH /capacidades/{id}`, `GET /entregas`, `GET /entregas/{id}`. → [`entregas.openapi.json`](../parte2/openapi/entregas.openapi.json)
-- [ ] **C-05:** CQRS: projetor que consome os eventos de Compras e grava `acompanhamento_compra`; `GET /compras/{id}/acompanhamento` lendo só a projeção. → [`03-cqrs.md`](../parte2/03-cqrs.md)
+- [ ] **C-05:** CQRS: projetor que consome os eventos de Compras e grava `acompanhamento_compra`; `GET /compras/{id}/acompanhamento` lendo só a projeção. Usa o consumidor e a `inbox` de J-02 (não cria outra inbox) e a fila da projeção definida em [`06-mensagens.md`](../parte2/06-mensagens.md) §6. → [`03-cqrs.md`](../parte2/03-cqrs.md)
 - [x] **C-13:** tabelas compartilhadas com a SAGA, seguindo o modelo de dados da Parte 2 ([`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §3): `reserva_oferta` em Ofertas, `compra` em Compras e `entrega` em Entregas. Camily cria as tabelas e os endpoints de consulta; José só grava nelas na SAGA (J-04 e J-06).
 - [x] **C-06:** infraestrutura do LLM no compose: `ollama` (com volume para os modelos), `pg-assistente` com pgvector e o serviço `assistente` (seção 7.3).
 - [x] **C-07:** RAG: ingestão dos documentos, divisão em trechos, embeddings, gravação no pgvector, recuperação e geração com chain do LangChain.
@@ -84,7 +84,11 @@
 - [ ] **D-01:** cliente HTTP comum em cada BFF (repasse ao serviço, paginação, links HATEOAS, `Location`, propagação de `X-Correlation-Id` e `Idempotency-Key`).
 - [ ] **D-02:** endpoints do BFF prefeitura da seção 6.2 (prefeituras, escolas, editais, propostas, compras, acompanhamento, capacidades e entregas).
 - [ ] **D-03:** endpoints do BFF produtor da seção 6.2 (editais, produtores, ofertas, reservas, propostas, compras, acompanhamento e entregas).
-- [ ] **D-04:** rotas do assistente: `POST /produtor/api/v1/assistente/perguntas` e `GET /prefeitura/api/v1/assistente/metricas`.
+- [ ] **D-04:** rotas do assistente: `POST /produtor/api/v1/assistente/perguntas` e `GET /prefeitura/api/v1/assistente/metricas`. O BFF produtor preenche `produtorId` com o produtor autenticado (`X-Authenticated-Producer`), e não com o valor enviado pelo cliente; a resposta segue a seção 7.2. O BFF precisa de `ASSISTENTE_URL=http://assistente:8000` no compose (o assistente já está na rede `aplicacao`).
+- [ ] **D-11:** regras de acesso nos endpoints de consulta, já que os serviços não validam o papel do usuário (a autenticação fica na borda):
+  - `GET /escolas` (prefeitura): repassar `prefeituraId` = instituição do gestor autenticado;
+  - `GET /capacidades` (prefeitura): buscar as escolas da prefeitura (`GET /escolas?prefeituraId=...`) e consultar as capacidades com `escolaId` de cada uma;
+  - `GET /entregas` (produtor): repassar `produtorId` = produtor autenticado; `GET /reservas/{id}` (produtor): devolver `404` se a reserva for de oferta de outro produtor.
 - [ ] **D-05:** projeto React + Vite, Dockerfile multi-stage (Node faz o build, NGINX serve), contêiner `frontend` no compose e rota `/` no gateway (mesma origem, sem CORS).
 - [ ] **D-06:** área `/prefeitura` (portal, tela larga): editais, propostas, plano de alocação, homologação, acompanhamento das compras, capacidades e recebimento.
 - [ ] **D-07:** área `/produtor` (layout de celular): editais, ofertas, propostas, compras e a tela do assistente.
@@ -100,7 +104,7 @@
 |---|---|---|---|
 | **1. Fundações** (ninguém depende de ninguém) | Outbox/relay e inbox (J-01, J-02) | Endpoints de Editais, Ofertas e Entregas (C-01, C-02, C-04), tabelas compartilhadas com a SAGA (C-13) e infraestrutura do Ollama (C-06) | Cliente comum dos BFFs (D-01) e estrutura do front (D-05) |
 | **2. Fluxo principal** | Planos, homologação, orquestrador e participantes (J-03 a J-06) | Consultas de Compras (C-03) e RAG com tool (C-07, C-08) | Endpoints dos BFFs e telas, com dados de exemplo onde o serviço ainda não existe (D-02, D-03, D-06, D-07) |
-| **3. Partes que dependem das outras** | Eventos, falha, retirada e `/saga` (J-07 a J-09) | CQRS (C-05), `GET /reservas/{id}`, resiliência e API do assistente (C-09, C-10) | Painel `/demo` e rotas do assistente (D-04, D-08) |
+| **3. Partes que dependem das outras** | Eventos, falha, retirada e `/saga` (J-07 a J-09) | CQRS (C-05), `GET /reservas/{id}`, resiliência e API do assistente (C-09, C-10) | Painel `/demo`, rotas do assistente e regras de acesso das consultas (D-04, D-08, D-11) |
 | **4. Fechamento** | Recebimento e pagamento (J-10, J-11) | Avaliação, latência e custo (C-11, C-12) | Dados de demonstração e README (D-09, D-10) |
 
 Ao final: ensaio da história completa pelo navegador, incluindo a falha, e todos os PRs na `main` antes do congelamento do repositório (23h59 da véspera da apresentação).
@@ -110,11 +114,13 @@ Ao final: ensaio da história completa pelo navegador, incluindo a falha, e todo
 | Contrato | Entre | Situação |
 |---|---|---|
 | Endpoints de serviços e BFFs | Todos | **Já definidos** nos OpenAPI da Parte 2 ([`openapi/`](../parte2/openapi/README.md)); donos na seção 6 |
-| Eventos da projeção CQRS | José → Camily | **Já definidos** em [`06-mensagens.md`](../parte2/06-mensagens.md) §5 (`CompraCriada`, `SagaProgrediu`, `CompraConfirmada`, `CompraCancelada`) |
+| Eventos da projeção CQRS | José → Camily | **Já definidos** em [`06-mensagens.md`](../parte2/06-mensagens.md) §5 (`CompraCriada`, `SagaProgrediu`, `CompraConfirmada`, `CompraCancelada`), com o envelope de §2 (`aggregateVersion` ordena a projeção) |
+| Consumidor e inbox | José → Camily | Consumidor reutilizável e uma única `inbox` por serviço (J-02); o projetor do CQRS só registra a sua função (C-05) |
+| Formato da compra gravada | José → Camily | `snapshot` no schema `SnapshotProposta` e `estadoSaga` em `saga_compra` (J-04 e J-05), lidos por `GET /compras` (C-03) |
 | Tabelas `reserva_oferta`, `compra` e `entrega` | Camily → José | Criadas por Camily (C-13) seguindo [`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §3; a SAGA grava nelas |
 | Linha do tempo da SAGA para o painel | José ↔ Daniel | **Proposta** na seção 7.1 |
-| API do assistente | Camily ↔ Daniel | **Proposta** na seção 7.2 |
-| Nomes novos no compose e no `.env` | Todos | **Proposta** na seção 7.3 |
+| API do assistente | Camily ↔ Daniel | **Implementada**; resumo na seção 7.2 |
+| Nomes novos no compose e no `.env` | Todos | **Implementados** (C-06); lista na seção 7.3 |
 | Dados de demonstração | Todos | Definir junto com o roteiro |
 
 ## 6. Inventário de endpoints e donos
@@ -133,8 +139,8 @@ Situação em 29/11: **18 de 90** operações dos contratos implementadas.
 | Ofertas | `PATCH /ofertas/{id}` | Camily | — |
 | Ofertas | `GET /reservas/{id}` | Camily | Tabela `reserva_oferta` (C-13); dados aparecem com as reservas da SAGA (J-06) |
 | Compras | `GET /propostas` | Camily | — |
-| Compras | `GET /compras` | Camily | Tabela `compra` (C-13); dados aparecem com a homologação (J-04) |
-| Compras | `GET /compras/{id}` | Camily | Tabela `compra` (C-13) |
+| Compras | `GET /compras` | Camily | Tabela `compra` (C-13) com `snapshot` no formato de J-04, e `estadoSaga` de `saga_compra` (J-05); dados aparecem com a homologação |
+| Compras | `GET /compras/{id}` | Camily | Tabela `compra` (C-13) e `saga_compra` (J-05) |
 | Compras | `GET /compras/{id}/acompanhamento` | Camily | Projeção CQRS (C-05) |
 | Entregas | `GET /capacidades` | Camily | — |
 | Entregas | `PATCH /capacidades/{id}` | Camily | — |
@@ -199,31 +205,17 @@ O acompanhamento (CQRS) só traz a etapa atual (`etapaSaga`). Para o painel most
 
 É uma leitura operacional do modelo de escrita, usada só pelo painel; a tela de acompanhamento continua lendo a projeção.
 
-### 7.2 API do assistente
+### 7.2 API do assistente (implementada)
 
-`POST /api/v1/perguntas`
+Contrato completo, com exemplos de resposta: [`docs/parte4/02-assistente-rag.md`](../parte4/02-assistente-rag.md), seção 5. Resumo para o front e o BFF:
 
-```json
-{ "pergunta": "Quais documentos preciso para participar de uma chamada pública?", "produtorId": "9e8d7c6b-6666-4a5b-8c7d-6e5f4a3b2c88" }
-```
+| Endpoint | Entrada | Saída |
+|---|---|---|
+| `POST /api/v1/perguntas` | `{ "pergunta", "produtorId" (opcional) }` | `resposta`, `rota` (`rag` ou `ferramenta`), `fontes` (documentos citados, na rota `rag`), `editais` (editais abertos encontrados, na rota `ferramenta`), `usouCache`, `usouFallback`, `motivoFallback`, `tokens`, `latenciaMs` |
+| `GET /api/v1/metricas` | — | perguntas por rota, cache, fallbacks, latência (média, p50, p95), tokens médios, estado do circuito do LLM e tamanho da base |
 
-`200`
-
-```json
-{
-  "resposta": "Para participar, o agricultor familiar precisa ...",
-  "fontes": [{"documento": "Caderno de Compras da Agricultura Familiar", "trecho": "..."}],
-  "ferramentasUsadas": ["editais_abertos"],
-  "usouCache": false,
-  "usouFallback": false,
-  "modelo": "qwen2.5:3b",
-  "latenciaMs": 4210
-}
-```
-
-- `produtorId` é opcional; quando presente, a tool considera os produtos desse produtor.
-- Com o modelo indisponível, a resposta continua `200`, com `usouFallback: true` e os trechos recuperados no lugar da geração.
-- `GET /api/v1/metricas` devolve: total de perguntas, latência média e p95, acertos de cache e fallbacks.
+- Sempre `200` quando o assistente responde, inclusive no fallback (`usouFallback: true`): o front mostra a resposta normalmente e, se quiser, um aviso.
+- A tela pode montar cartões a partir de `fontes` (título, link do documento e trecho) e de `editais` (título, prazo, alimento, quantidade e escola).
 
 ### 7.3 Nomes novos no compose e no `.env`
 
