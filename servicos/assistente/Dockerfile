@@ -46,6 +46,8 @@ WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
 COPY app ./app
 COPY migrations ./migrations
+# Base de conhecimento do RAG (documentos do PNAE em texto), ingerida na subida.
+COPY conhecimento ./conhecimento
 
 # Processo sem privilégio de root.
 USER app
