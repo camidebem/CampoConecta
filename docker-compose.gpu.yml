@@ -1,0 +1,18 @@
+# Opcional: roda o Ollama na placa de vídeo NVIDIA, em vez de só no processador.
+# Respostas bem mais rápidas. Requer placa NVIDIA com driver atualizado e
+# Docker Desktop com backend WSL 2 (o suporte a GPU já vem incluído).
+#
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d --build
+#
+# Fica num arquivo separado porque, em máquinas sem placa NVIDIA, o contêiner
+# não subiria se a reserva de GPU estivesse no compose principal.
+
+services:
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

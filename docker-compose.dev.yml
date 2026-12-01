@@ -13,3 +13,9 @@ services:
   ofertas:
     ports:
       - "127.0.0.1:8002:8000"
+  assistente:
+    ports:
+      - "127.0.0.1:8005:8000"
+  ollama:
+    ports:
+      - "127.0.0.1:11434:11434"

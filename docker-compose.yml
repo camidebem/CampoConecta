@@ -7,7 +7,9 @@
 #   dados-<serviço>  internal: só o serviço dono alcança o próprio banco
 #   mensageria       broker e participantes da futura SAGA
 #   borda            gateway, authn-verify e BFFs
+#   ia               assistente e servidor de modelos (Ollama)
 # Só o gateway publica porta para o ambiente externo.
+# GPU NVIDIA para o Ollama (opcional): somar -f docker-compose.gpu.yml.
 
 name: campoconecta
 
@@ -147,6 +149,39 @@ services:
       - pg-entregas-dados:/var/lib/postgresql/data
     networks: [dados-entregas]
 
+  pg-assistente:
+    # Mesma receita dos outros bancos, com a base que já traz a extensão pgvector
+    # (base vetorial do RAG). Imagem própria porque a base é diferente.
+    build:
+      context: ./infra/postgres
+      args:
+        IMAGEM_BASE: pgvector/pgvector:0.8.0-pg16
+    image: campoconecta/postgres-vetorial:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: assistente
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: ${PG_ADMIN_PASSWORD:?defina PG_ADMIN_PASSWORD no .env}
+      APP_DB_USER: app_assistente
+      APP_DB_PASSWORD: ${ASSISTENTE_DB_PASSWORD:?defina ASSISTENTE_DB_PASSWORD no .env}
+      EXTENSOES: vector
+    volumes:
+      - pg-assistente-dados:/var/lib/postgresql/data
+    networks: [dados-assistente]
+
+  # ------------------------------------------------------------------- LLM
+  ollama:
+    build: ./infra/ollama
+    image: campoconecta/ollama:local
+    restart: unless-stopped
+    environment:
+      OLLAMA_MODELO: ${OLLAMA_MODELO:-qwen2.5:3b}
+      OLLAMA_MODELO_EMBEDDINGS: ${OLLAMA_MODELO_EMBEDDINGS:-bge-m3}
+    volumes:
+      - ollama-modelos:/root/.ollama
+    # Rede própria e não interna: o Ollama baixa os modelos da internet na primeira subida.
+    networks: [ia]
+
   # -------------------------------------------------------- serviços de domínio
   editais:
     build: ./servicos/editais
@@ -215,6 +250,26 @@ services:
         condition: service_healthy
     networks: [aplicacao, dados-entregas, mensageria]
 
+  assistente:
+    build: ./servicos/assistente
+    image: campoconecta/assistente:local
+    restart: unless-stopped
+    environment:
+      SERVICE_NAME: assistente
+      DATABASE_URL: postgresql://app_assistente:${ASSISTENTE_DB_PASSWORD}@pg-assistente:5432/assistente
+      OLLAMA_URL: http://ollama:11434
+      OLLAMA_MODELO: ${OLLAMA_MODELO:-qwen2.5:3b}
+      OLLAMA_MODELO_EMBEDDINGS: ${OLLAMA_MODELO_EMBEDDINGS:-bge-m3}
+      EDITAIS_URL: http://editais:8000
+    depends_on:
+      pg-assistente:
+        condition: service_healthy
+      # service_started, não service_healthy: o LLM é uma dependência falível.
+      # Sem ele, o assistente sobe e responde pelo fallback.
+      ollama:
+        condition: service_started
+    networks: [aplicacao, dados-assistente, ia]
+
 networks:
   borda: {}
   aplicacao: {}
@@ -228,6 +283,9 @@ networks:
     internal: true
   dados-entregas:
     internal: true
+  dados-assistente:
+    internal: true
+  ia: {}
 
 volumes:
   rabbitmq-dados: {}
@@ -235,3 +293,5 @@ volumes:
   pg-ofertas-dados: {}
   pg-compras-dados: {}
   pg-entregas-dados: {}
+  pg-assistente-dados: {}
+  ollama-modelos: {}
