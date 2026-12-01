@@ -261,6 +261,7 @@ services:
       OLLAMA_MODELO: ${OLLAMA_MODELO:-qwen2.5:3b}
       OLLAMA_MODELO_EMBEDDINGS: ${OLLAMA_MODELO_EMBEDDINGS:-bge-m3}
       EDITAIS_URL: http://editais:8000
+      OFERTAS_URL: http://ofertas:8000
     depends_on:
       pg-assistente:
         condition: service_healthy
