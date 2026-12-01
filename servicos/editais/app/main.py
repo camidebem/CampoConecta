@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import db, erros, migracoes, outbox, rotas_ciclo
+from . import db, erros, migracoes, outbox, participante, rotas_ciclo
 from .config import carregar
 from .rotas import router
 
@@ -29,9 +29,14 @@ async def lifespan(app: FastAPI):
         if config.rabbitmq_url
         else None
     )
+    consumidor = participante.criar_consumidor(config.rabbitmq_url) if config.rabbitmq_url else None
     if relay is not None:
         relay.iniciar()
+    if consumidor is not None:
+        consumidor.iniciar()
     yield
+    if consumidor is not None:
+        consumidor.parar()
     if relay is not None:
         relay.parar()
     db.fechar()
