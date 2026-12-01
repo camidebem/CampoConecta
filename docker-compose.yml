@@ -70,11 +70,14 @@ services:
     environment:
       EDITAIS_URL: http://editais:8000
       OFERTAS_URL: http://ofertas:8000
+      COMPRAS_URL: http://compras:8000
       HTTP_TIMEOUT: "2"
     depends_on:
       editais:
         condition: service_healthy
       ofertas:
+        condition: service_healthy
+      compras:
         condition: service_healthy
     networks: [borda, aplicacao]
 

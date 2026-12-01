@@ -52,8 +52,8 @@
 - [x] **J-07:** eventos para a projeção: `CompraCriada`, `SagaProgrediu`, `CompraConfirmada`, `CompraCancelada`. → [`03-cqrs.md`](../parte2/03-cqrs.md) §4
 - [x] **J-08:** cenário de falha reproduzível: escola sem capacidade logística na janela → `AgendamentoRejeitado` → `LiberarOferta` → `LiberarDemanda` → Compra `CANCELADA`. → [`05-saga.md`](../parte2/05-saga.md) §8
 - [x] **J-09:** `POST /propostas/{id}/retiradas`, `GET /compras/{id}/saga` (novo, seção 7.1).
-- [ ] **J-10:** recebimento e pagamento: `POST /entregas/{id}/recebimentos` em Entregas (publica `EntregaRecebida`) e `GET /compras/{id}/liberacao-pagamento` em Compras. → [`05-saga.md`](../parte2/05-saga.md) §10
-- [ ] **J-11:** os mesmos endpoints nos BFFs (seção 6.2).
+- [x] **J-10:** recebimento e pagamento: `POST /entregas/{id}/recebimentos` em Entregas (publica `EntregaRecebida`) e `GET /compras/{id}/liberacao-pagamento` em Compras. → [`05-saga.md`](../parte2/05-saga.md) §10
+- [x] **J-11:** os mesmos endpoints nos BFFs (seção 6.2).
 
 **Aceite:** pelo front, uma homologação confirma a compra e outra, para a escola sem capacidade, termina `CANCELADA` com saldo e produção devolvidos; o efeito e a compensação aparecem no banco de cada serviço; o recebimento libera o pagamento.
 

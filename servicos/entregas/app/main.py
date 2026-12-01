@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import db, erros, migracoes, outbox, participante, rotas_capacidades, rotas_entregas
+from . import db, erros, migracoes, outbox, participante, rotas_capacidades, rotas_entregas, rotas_recebimentos
 from .config import carregar
 from .rotas import router
 
@@ -79,3 +79,4 @@ def health():
 app.include_router(router, prefix="/api/v1")
 app.include_router(rotas_capacidades.router, prefix="/api/v1")
 app.include_router(rotas_entregas.router, prefix="/api/v1")
+app.include_router(rotas_recebimentos.router, prefix="/api/v1")

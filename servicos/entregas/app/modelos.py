@@ -30,3 +30,7 @@ class CapacidadeAjuste(Entrada):
     # Escola e janela são imutáveis: só o limite em kg pode mudar.
     versao: int = Field(ge=1)
     capacidadeKg: str = Field(pattern=r"^(0\.(0[1-9]|[1-9][0-9])|[1-9][0-9]{0,11}\.[0-9]{2})$")
+
+
+class RecebimentoCriacao(Entrada):
+    pass
