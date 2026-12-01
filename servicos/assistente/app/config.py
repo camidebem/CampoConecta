@@ -15,6 +15,9 @@ class Config:
     ollama_url: str
     modelo: str
     modelo_embeddings: str
+    # Serviços consultados pela tool (dados reais do sistema).
+    editais_url: str
+    ofertas_url: str
 
 
 def carregar() -> Config:
@@ -30,4 +33,6 @@ def carregar() -> Config:
         ollama_url=os.environ.get("OLLAMA_URL", "http://ollama:11434"),
         modelo=os.environ.get("OLLAMA_MODELO", "qwen2.5:3b"),
         modelo_embeddings=os.environ.get("OLLAMA_MODELO_EMBEDDINGS", "bge-m3"),
+        editais_url=os.environ.get("EDITAIS_URL", "http://editais:8000"),
+        ofertas_url=os.environ.get("OFERTAS_URL", "http://ofertas:8000"),
     )
