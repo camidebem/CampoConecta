@@ -89,6 +89,7 @@
   - `GET /escolas` (prefeitura): repassar `prefeituraId` = instituição do gestor autenticado;
   - `GET /capacidades` (prefeitura): buscar as escolas da prefeitura (`GET /escolas?prefeituraId=...`) e consultar as capacidades com `escolaId` de cada uma;
   - `GET /entregas` (produtor): repassar `produtorId` = produtor autenticado; `GET /reservas/{id}` (produtor): devolver `404` se a reserva for de oferta de outro produtor.
+  - `GET /propostas`: no produtor, repassar `produtorId` = produtor autenticado; no gestor, buscar os editais da prefeitura (`GET /editais?prefeituraId=...`) e consultar com `editalId` de cada um.
 - [ ] **D-05:** projeto React + Vite, Dockerfile multi-stage (Node faz o build, NGINX serve), contêiner `frontend` no compose e rota `/` no gateway (mesma origem, sem CORS).
 - [ ] **D-06:** área `/prefeitura` (portal, tela larga): editais, propostas, plano de alocação, homologação, acompanhamento das compras, capacidades e recebimento.
 - [ ] **D-07:** área `/produtor` (layout de celular): editais, ofertas, propostas, compras e a tela do assistente.
@@ -138,7 +139,7 @@ Situação em 29/11: **18 de 90** operações dos contratos implementadas.
 | Ofertas | `PATCH /produtores/{id}` | Camily | — |
 | Ofertas | `PATCH /ofertas/{id}` | Camily | — |
 | Ofertas | `GET /reservas/{id}` | Camily | Tabela `reserva_oferta` (C-13); dados aparecem com as reservas da SAGA (J-06) |
-| Compras | `GET /propostas` | Camily | — |
+| Compras | `GET /propostas` | Camily | — (pronto) |
 | Compras | `GET /compras` | Camily | Tabela `compra` (C-13) com `snapshot` no formato de J-04, e `estadoSaga` de `saga_compra` (J-05); dados aparecem com a homologação |
 | Compras | `GET /compras/{id}` | Camily | Tabela `compra` (C-13) e `saga_compra` (J-05) |
 | Compras | `GET /compras/{id}/acompanhamento` | Camily | Projeção CQRS (C-05) |
