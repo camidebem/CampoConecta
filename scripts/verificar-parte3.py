@@ -138,6 +138,10 @@ def main():
     assert sorted(r["status"] for r in resultados) == [201, 409], resultados
     print("OK: capacidades persistidas, idempotência, intervalos adjacentes e concorrência sem sobreposição.")
     print("Integração concluída. Dados de demonstração mantidos nos volumes.")
+    print("IDs para entrar na interface (cole no campo Identificador de vínculo):")
+    print(f"  Gestor:   {prefeitura['id']}")
+    print(f"  Escola:   {escola['id']}")
+    print(f"  Produtor: {produtor['id']}")
 
 
 if __name__ == "__main__":

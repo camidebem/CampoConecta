@@ -19,7 +19,7 @@ from psycopg.types.json import Jsonb
 from . import db, idempotencia
 from .erros import ErroApi
 from .idempotencia import Resultado
-from .modelos import EditalCriacao, EscolaCriacao, PrefeituraCriacao
+from .modelos import EditalCriacao, EscolaCriacao, PrefeituraCriacao, TransicaoEdital
 
 router = APIRouter()
 
@@ -165,6 +165,42 @@ def obter_escola(id: UUID):
     return _escola(linha)
 
 
+@router.get("/escolas", tags=["escolas"])
+def listar_escolas(
+    pagina: int = Query(1, ge=1),
+    tamanho: int = Query(20, ge=1, le=50),
+    prefeituraId: UUID | None = None,
+    ativo: bool | None = None,
+):
+    filtros, parametros = [], []
+    if prefeituraId:
+        filtros.append("prefeitura_id = %s")
+        parametros.append(prefeituraId)
+    if ativo is not None:
+        filtros.append("ativo = %s")
+        parametros.append(ativo)
+    where = ("WHERE " + " AND ".join(filtros)) if filtros else ""
+
+    with db.conexao() as conn:
+        total = conn.execute(
+            f"SELECT count(*) AS n FROM escola {where}", parametros,
+        ).fetchone()["n"]
+        escolas = conn.execute(
+            f"SELECT * FROM escola {where} ORDER BY id LIMIT %s OFFSET %s",
+            [*parametros, tamanho, (pagina - 1) * tamanho],
+        ).fetchall()
+
+    return {
+        "items": [_escola(escola) for escola in escolas],
+        "paginacao": {
+            "pagina": pagina,
+            "tamanho": tamanho,
+            "total": total,
+            "totalPaginas": math.ceil(total / tamanho),
+        },
+    }
+
+
 # ---------- editais ----------
 
 @router.post("/editais", status_code=201, tags=["editais"])
@@ -217,6 +253,59 @@ def criar_edital(dados: EditalCriacao, request: Request,
         return Resultado(201, _edital(edital, itens), f"/api/v1/editais/{edital_id}")
 
     return idempotencia.executar(request, idempotency_key, dados.model_dump(mode="json"), acao)
+
+
+@router.post("/editais/{id}/publicacoes", tags=["editais"])
+def publicar_edital(
+    id: UUID,
+    dados: TransicaoEdital,
+    request: Request,
+    idempotency_key: UUID = Header(alias="Idempotency-Key"),
+):
+    def acao(conn):
+        edital = conn.execute(
+            "SELECT * FROM edital WHERE id = %s FOR UPDATE", (id,),
+        ).fetchone()
+        if edital is None:
+            raise _nao_encontrado("edital")
+        if edital["status"] != "RASCUNHO":
+            raise ErroApi(409, "TRANSICAO_INVALIDA", "Somente editais em rascunho podem ser publicados.")
+        if edital["versao"] != dados.versao:
+            raise ErroApi(409, "VERSAO_DESATUALIZADA", "A versão do edital foi alterada.")
+        if edital["prazo_entrega"] <= datetime.now(timezone.utc):
+            raise ErroApi(400, "PRAZO_INVALIDO", "O prazo de entrega deve estar no futuro.")
+        if not edital["criterios"] or any(
+            criterio.get("codigo") not in {"ORDEM_ENVIO", "PRECO_UNITARIO"}
+            for criterio in edital["criterios"]
+        ):
+            raise ErroApi(400, "CRITERIO_INVALIDO", "O edital contém um critério não reconhecido.")
+
+        itens = conn.execute(
+            "SELECT * FROM item_edital WHERE edital_id = %s ORDER BY produto, id", (id,),
+        ).fetchall()
+        if not itens:
+            raise ErroApi(409, "ITENS_AUSENTES", "O edital precisa ter ao menos um item.")
+        escolas = conn.execute(
+            "SELECT id FROM escola WHERE prefeitura_id = %s AND ativo = true AND id = ANY(%s)",
+            (edital["prefeitura_id"], [item["escola_id"] for item in itens]),
+        ).fetchall()
+        if len(escolas) != len({item["escola_id"] for item in itens}):
+            raise ErroApi(404, "ESCOLA_NAO_ENCONTRADA", "Escola não encontrada nesta prefeitura.")
+
+        edital_publicado = conn.execute(
+            "UPDATE edital SET status = 'PUBLICADO', versao = versao + 1"
+            " WHERE id = %s RETURNING *",
+            (id,),
+        ).fetchone()
+        return Resultado(
+            200,
+            _edital(edital_publicado, itens),
+            f"/api/v1/editais/{id}",
+        )
+
+    return idempotencia.executar(
+        request, idempotency_key, dados.model_dump(mode="json"), acao,
+    )
 
 
 @router.get("/editais", tags=["editais"])

@@ -6,7 +6,7 @@
 #   aplicacao        serviços de domínio (e BFFs) conversam entre si
 #   dados-<serviço>  internal: só o serviço dono alcança o próprio banco
 #   mensageria       broker e participantes da futura SAGA
-#   borda            gateway, authn-verify e BFFs
+#   borda            frontend, gateway, authn-verify e BFFs
 #   ia               assistente e servidor de modelos (Ollama)
 # Só o gateway publica porta para o ambiente externo.
 # GPU NVIDIA para o Ollama (opcional): somar -f docker-compose.gpu.yml.
@@ -32,8 +32,16 @@ services:
         condition: service_healthy
       bff-produtor:
         condition: service_healthy
+      frontend:
+        condition: service_healthy
     ports:
       - "127.0.0.1:8080:80"
+    networks: [borda]
+
+  frontend:
+    build: ./frontend
+    image: campoconecta/frontend:local
+    restart: unless-stopped
     networks: [borda]
 
   authn-verify:
@@ -70,6 +78,8 @@ services:
     environment:
       EDITAIS_URL: http://editais:8000
       OFERTAS_URL: http://ofertas:8000
+      COMPRAS_URL: http://compras:8000
+      ENTREGAS_URL: http://entregas:8000
       HTTP_TIMEOUT: "2"
     depends_on:
       editais:

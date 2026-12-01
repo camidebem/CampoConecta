@@ -3168,6 +3168,86 @@
           }
         }
       }
+    },
+    "/assistente/perguntas": {
+      "post": {
+        "operationId": "produtor_assistentePerguntas",
+        "tags": [
+          "assistente"
+        ],
+        "summary": "Perguntar ao assistente",
+        "description": "Somente produtor. O BFF substitui produtorId pelo vínculo do JWT; o valor enviado pelo cliente nunca define o escopo.",
+        "x-papeis": [
+          "produtor"
+        ],
+        "x-autorizacao": "produtorId é sempre preenchido com a claim autenticada.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ComprasCorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/ComprasIdempotencyKey"
+          }
+        ],
+        "x-origens": [
+          {
+            "servico": "assistente",
+            "metodo": "POST",
+            "caminho": "/api/v1/perguntas"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "pergunta": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2000
+                  },
+                  "produtorId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Ignorado e substituído pelo vínculo do JWT."
+                  }
+                },
+                "required": [
+                  "pergunta"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Resposta do assistente ou resposta de contingência.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ComprasErro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/ComprasErro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/ComprasErro403"
+          },
+          "503": {
+            "$ref": "#/components/responses/ComprasErro503"
+          }
+        }
+      }
     }
   },
   "components": {

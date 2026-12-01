@@ -206,10 +206,12 @@ docker compose up -d --build --wait --wait-timeout 180
 docker compose ps
 ```
 
-Esta frente completa contém **treze contêineres**: gateway, authn-verify,
-dois BFFs, quatro serviços FastAPI, quatro PostgreSQL e RabbitMQ. Todos devem
-aparecer como `healthy`. A primeira construção baixa imagens e compila o
-driver PostgreSQL; pode levar alguns minutos.
+Esta composição contém **dezessete contêineres**: gateway, frontend,
+authn-verify, dois BFFs, cinco serviços FastAPI, cinco PostgreSQL, RabbitMQ e
+Ollama. Os serviços com healthcheck devem aparecer como `healthy`; o Ollama
+aparece como `running`, pois não tem healthcheck. A primeira construção baixa
+imagens, compila o driver PostgreSQL e pode baixar os modelos do Ollama; pode
+levar alguns minutos.
 
 | Serviço | Operações implementadas nesta frente |
 |---|---|
@@ -228,9 +230,10 @@ reenvios recuperam a resposta original. Migrações são aplicadas na inicializa
 
 Os serviços usam `aplicacao`, `mensageria` e somente sua rede `dados-*`. Cada banco
 fica exclusivamente em sua rede interna; o RabbitMQ fica em `mensageria`, com
-volume nomeado e healthcheck. A `borda` contém o gateway, o `authn-verify`
-e os BFFs. O gateway é o único publicador externo na porta
-`127.0.0.1:8080`; os BFFs ficam nas redes `borda + aplicacao`.
+volume nomeado e healthcheck. A `borda` contém frontend, gateway, `authn-verify`
+e BFFs; o assistente se comunica com o Ollama pela rede `ia`. O gateway é o único
+publicador externo na porta `127.0.0.1:8080`; os BFFs ficam nas redes
+`borda + aplicacao`.
 
 Para desenvolvimento, o override já existente permite acessar os Swagger de
 Editais e Ofertas em `http://localhost:8001/docs` e `http://localhost:8002/docs`:
@@ -302,9 +305,24 @@ criação dos volumes; trocar o `.env` depois não altera as senhas já persisti
 Limites desta etapa: autenticação/autorização por recurso e provisionamento de
 vínculos institucionais ainda dependem da integração de borda e da conciliação
 dos contratos. O modelo base mantém idempotência sem escopo por usuário.
-RabbitMQ está preparado; SAGA, consumidores, outbox e CQRS entram na Parte 4.
+RabbitMQ, outbox/inbox e o fluxo de compras da SAGA são implementados nesta
+composição. O Ollama é uma dependência opcional do assistente: na primeira subida,
+os modelos configurados podem levar alguns minutos para baixar.
 Detalhes em [serviços, redes e mensageria](docs/parte3/04-servicos-redes-mensageria.md).
 Os resultados reproduzidos estão no [relatório de validação](docs/parte3/VALIDACAO.md).
+
+## Interface da Parte 4
+
+A aplicação React/Vite é servida pelo NGINX do frontend e acessada pela mesma
+origem do gateway. Com o Compose em execução, abra `http://localhost:8080`.
+As áreas disponíveis são `/prefeitura`, `/produtor` e `/demo`; as chamadas aos
+BFFs passam pelo gateway e usam JWT.
+
+O acesso pela interface emite tokens de desenvolvimento para os perfis gestor,
+escola e produtor. Informe o UUID de um cadastro existente; a emissão local não
+substitui um provedor de identidade nem confirma o vínculo em uma fonte
+autoritativa. A interface exibe erros de API e recursos indisponíveis em vez de
+substituí-los por dados fictícios.
 
 ## 📚 Documentação
 
