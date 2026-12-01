@@ -191,6 +191,7 @@ services:
       SERVICE_NAME: editais
       DATABASE_URL: postgresql://app_editais:${EDITAIS_DB_PASSWORD}@pg-editais:5432/editais
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/${RABBITMQ_VHOST}
+      DB_POOL_MAX: "8"
     depends_on:
       pg-editais:
         condition: service_healthy
@@ -206,6 +207,7 @@ services:
       SERVICE_NAME: ofertas
       DATABASE_URL: postgresql://app_ofertas:${OFERTAS_DB_PASSWORD}@pg-ofertas:5432/ofertas
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/${RABBITMQ_VHOST}
+      DB_POOL_MAX: "8"
     depends_on:
       pg-ofertas:
         condition: service_healthy
@@ -221,6 +223,7 @@ services:
       SERVICE_NAME: compras
       DATABASE_URL: postgresql://app_compras:${COMPRAS_DB_PASSWORD}@pg-compras:5432/compras
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/${RABBITMQ_VHOST}
+      DB_POOL_MAX: "12"
       EDITAIS_URL: http://editais:8000
       OFERTAS_URL: http://ofertas:8000
       HTTP_TIMEOUT: "2"
@@ -243,6 +246,7 @@ services:
       SERVICE_NAME: entregas
       DATABASE_URL: postgresql://app_entregas:${ENTREGAS_DB_PASSWORD}@pg-entregas:5432/entregas
       RABBITMQ_URL: amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/${RABBITMQ_VHOST}
+      DB_POOL_MAX: "8"
     depends_on:
       pg-entregas:
         condition: service_healthy
