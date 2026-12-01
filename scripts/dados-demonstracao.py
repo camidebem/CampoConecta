@@ -8,16 +8,18 @@ cada pessoa grave a sua parte sem depender da gravação das outras:
   - Edital B: escola SEM capacidade e proposta enviada            -> trecho 4 (SAGA com falha);
   - Edital C: já homologado, com uma compra confirmada            -> trecho 5 (CQRS: recebimento).
 
-Roda dentro da rede do compose (usa só a biblioteca padrão do Python):
+Roda dentro da rede do compose (usa só a biblioteca padrão do Python). No PowerShell ou no bash:
 
-    docker compose exec -T bff-prefeitura python - < scripts/dados-demonstracao.py
+    docker compose cp scripts/dados-demonstracao.py bff-prefeitura:/tmp/dados.py
+    docker compose exec bff-prefeitura python /tmp/dados.py
 
-No PowerShell:
+Para gravar com o banco limpo (sem dados de testes antigos), zere antes só os bancos de negócio e
+o RabbitMQ. NÃO use `docker compose down -v`: ele apaga também o modelo do Ollama (alguns GB) e a
+base vetorial do assistente.
 
-    Get-Content scripts/dados-demonstracao.py | docker compose exec -T bff-prefeitura python -
-
-Rode depois de `docker compose up -d --build --wait`, de preferência com os volumes recém-criados
-(`docker compose down -v`), para os dados do vídeo ficarem limpos.
+    docker compose down
+    docker volume rm campoconecta_pg-editais-dados campoconecta_pg-ofertas-dados campoconecta_pg-compras-dados campoconecta_pg-entregas-dados campoconecta_rabbitmq-dados
+    docker compose up -d --build --wait
 """
 
 import json
