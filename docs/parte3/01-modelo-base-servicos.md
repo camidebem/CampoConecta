@@ -50,7 +50,7 @@ servicos/<nome>/
 | Serviço | Endpoints |
 |---|---|
 | Editais | `POST/GET /prefeituras`, `POST /escolas`, `GET /escolas` (paginado, filtros `prefeituraId`, `ativo`), `GET /escolas/{id}`, `POST /editais`, `GET /editais` (paginado, filtros `status`, `prefeituraId`, `produto`), `GET /editais/{id}`, `PATCH /editais/{id}` (só em rascunho), `POST /editais/{id}/publicacoes`, `POST /editais/{id}/encerramentos` |
-| Ofertas | `POST/GET /produtores`, `POST /ofertas`, `GET /ofertas` (paginado, filtros `ativa`, `produto`), `GET /ofertas/{id}` |
+| Ofertas | `POST/GET /produtores`, `PATCH /produtores/{id}`, `POST /ofertas`, `GET /ofertas` (paginado, filtros `ativa`, `produto`), `GET /ofertas/{id}`, `PATCH /ofertas/{id}` |
 | Compras | `POST /propostas`, `GET /propostas/{id}`; validação de referências via HTTP e snapshot histórico |
 | Entregas | `POST /capacidades`, `GET /capacidades/{id}`; validação de janelas e proteção contra sobreposição |
 
