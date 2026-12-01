@@ -5,8 +5,9 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import db, erros, migracoes, ollama
+from . import base_vetorial, db, erros, ingestao, migracoes, ollama, resiliencia
 from .config import carregar
+from .rotas import router
 
 config = carregar()
 logging.basicConfig(
@@ -19,6 +20,10 @@ logging.basicConfig(
 async def lifespan(app: FastAPI):
     migracoes.aplicar(config.database_url)
     db.abrir(config)
+    # A ingestão espera o Ollama em segundo plano: o serviço já responde enquanto isso.
+    ingestao.ingerir_em_segundo_plano(config)
+    # Verificação ativa do LLM: abre o circuito assim que o Ollama cai e aquece na volta.
+    resiliencia.monitorar(lambda: ollama.situacao(config)["status"] == "ok", lambda: ingestao.aquecer(config))
     yield
     db.fechar()
 
@@ -54,9 +59,11 @@ def health():
     """
     modelo = ollama.situacao(config)
     try:
-        with db.conexao(timeout=2) as conn:
-            conn.execute("SELECT 1")
+        base = base_vetorial.resumo()
     except Exception:
         return JSONResponse(status_code=503, content={"status": "indisponivel", "servico": config.servico,
                                                       "banco": "falha", "llm": modelo})
-    return {"status": "ok", "servico": config.servico, "banco": "ok", "llm": modelo}
+    return {"status": "ok", "servico": config.servico, "banco": "ok", "llm": modelo, "baseConhecimento": base}
+
+
+app.include_router(router, prefix="/api/v1")
