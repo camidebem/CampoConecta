@@ -63,9 +63,9 @@
 
 - [x] **C-01:** Editais: `GET /escolas`, `PATCH /editais/{id}`, `POST /editais/{id}/publicacoes`, `POST /editais/{id}/encerramentos`. → [`editais.openapi.json`](../parte2/openapi/editais.openapi.json)
 - [x] **C-02:** Ofertas: `PATCH /produtores/{id}`, `PATCH /ofertas/{id}`, `GET /reservas/{id}` (lê a tabela `reserva_oferta` de C-13). → [`ofertas.openapi.json`](../parte2/openapi/ofertas.openapi.json)
-- [ ] **C-03:** Compras, leitura: `GET /propostas`, `GET /compras`, `GET /compras/{id}`. As consultas de compra leem `compra` (C-13) e o `estadoSaga` de `saga_compra` (J-05), e montam os links HATEOAS do contrato; `GET /propostas` não depende de ninguém. → [`compras.openapi.json`](../parte2/openapi/compras.openapi.json)
+- [x] **C-03:** Compras, leitura: `GET /propostas`, `GET /compras`, `GET /compras/{id}`. As consultas de compra leem `compra` (C-13) e o `estadoSaga` de `saga_compra` (J-05), e montam os links HATEOAS do contrato; `GET /propostas` não depende de ninguém. → [`compras.openapi.json`](../parte2/openapi/compras.openapi.json)
 - [x] **C-04:** Entregas, consultas: `GET /capacidades`, `PATCH /capacidades/{id}`, `GET /entregas`, `GET /entregas/{id}`. → [`entregas.openapi.json`](../parte2/openapi/entregas.openapi.json)
-- [ ] **C-05:** CQRS: projetor que consome os eventos de Compras e grava `acompanhamento_compra`; `GET /compras/{id}/acompanhamento` lendo só a projeção. Usa o consumidor e a `inbox` de J-02 (não cria outra inbox) e a fila da projeção definida em [`06-mensagens.md`](../parte2/06-mensagens.md) §6. → [`03-cqrs.md`](../parte2/03-cqrs.md)
+- [x] **C-05:** CQRS: projetor que consome os eventos de Compras e grava `acompanhamento_compra`; `GET /compras/{id}/acompanhamento` lendo só a projeção. Usa o consumidor e a `inbox` de J-02 (não cria outra inbox) e a fila da projeção definida em [`06-mensagens.md`](../parte2/06-mensagens.md) §6. → [`03-cqrs.md`](../parte2/03-cqrs.md)
 - [x] **C-13:** tabelas compartilhadas com a SAGA, seguindo o modelo de dados da Parte 2 ([`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §3): `reserva_oferta` em Ofertas, `compra` em Compras e `entrega` em Entregas. Camily cria as tabelas e os endpoints de consulta; José só grava nelas na SAGA (J-04 e J-06).
 - [x] **C-06:** infraestrutura do LLM no compose: `ollama` (com volume para os modelos), `pg-assistente` com pgvector e o serviço `assistente` (seção 7.3).
 - [x] **C-07:** RAG: ingestão dos documentos, divisão em trechos, embeddings, gravação no pgvector, recuperação e geração com chain do LangChain.
@@ -90,6 +90,7 @@
   - `GET /capacidades` (prefeitura): buscar as escolas da prefeitura (`GET /escolas?prefeituraId=...`) e consultar as capacidades com `escolaId` de cada uma;
   - `GET /entregas` (produtor): repassar `produtorId` = produtor autenticado; `GET /reservas/{id}` (produtor): devolver `404` se a reserva for de oferta de outro produtor.
   - `GET /propostas`: no produtor, repassar `produtorId` = produtor autenticado; no gestor, buscar os editais da prefeitura (`GET /editais?prefeituraId=...`) e consultar com `editalId` de cada um.
+  - `GET /compras/{id}` e `GET /compras`: o proxy genérico dos BFFs precisa repassar `x-authenticated-role` (incluir em `HEADERS_REPASSADOS` no `proxy.py`): Compras usa o papel para nunca mostrar o link `liberacao-pagamento` à escola, como exige o contrato. Escola: repassar `escolaId`; produtor: `produtorId`.
 - [ ] **D-05:** projeto React + Vite, Dockerfile multi-stage (Node faz o build, NGINX serve), contêiner `frontend` no compose e rota `/` no gateway (mesma origem, sem CORS).
 - [ ] **D-06:** área `/prefeitura` (portal, tela larga): editais, propostas, plano de alocação, homologação, acompanhamento das compras, capacidades e recebimento.
 - [ ] **D-07:** área `/produtor` (layout de celular): editais, ofertas, propostas, compras e a tela do assistente.
@@ -140,9 +141,9 @@ Situação em 29/11: **18 de 90** operações dos contratos implementadas.
 | Ofertas | `PATCH /ofertas/{id}` | Camily | — |
 | Ofertas | `GET /reservas/{id}` | Camily | Tabela `reserva_oferta` (C-13); dados aparecem com as reservas da SAGA (J-06) |
 | Compras | `GET /propostas` | Camily | — (pronto) |
-| Compras | `GET /compras` | Camily | Tabela `compra` (C-13) com `snapshot` no formato de J-04, e `estadoSaga` de `saga_compra` (J-05); dados aparecem com a homologação |
-| Compras | `GET /compras/{id}` | Camily | Tabela `compra` (C-13) e `saga_compra` (J-05) |
-| Compras | `GET /compras/{id}/acompanhamento` | Camily | Projeção CQRS (C-05) |
+| Compras | `GET /compras` | Camily | Tabela `compra` (C-13) com `snapshot` no formato de J-04, e `estadoSaga` de `saga_compra` (J-05); dados aparecem com a homologação (pronto) |
+| Compras | `GET /compras/{id}` | Camily | Tabela `compra` (C-13) e `saga_compra` (J-05) (pronto) |
+| Compras | `GET /compras/{id}/acompanhamento` | Camily | Projeção CQRS (C-05) (pronto) |
 | Entregas | `GET /capacidades` | Camily | — |
 | Entregas | `PATCH /capacidades/{id}` | Camily | — |
 | Entregas | `GET /entregas` | Camily | Tabela `entrega` (C-13); dados aparecem com o agendamento da SAGA (J-06) |

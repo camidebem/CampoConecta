@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import db, erros, migracoes, outbox, recebimentos, rotas_consultas, rotas_pagamentos, rotas_planos, rotas_saga, saga
+from . import db, erros, migracoes, outbox, projecao, recebimentos, rotas_consultas, rotas_pagamentos, rotas_planos, rotas_saga, saga
 from .config import carregar
 from .rotas import router
 
@@ -31,6 +31,8 @@ async def lifespan(app: FastAPI):
     )
     consumidor_saga = saga.criar_consumidor(config.rabbitmq_url) if config.rabbitmq_url else None
     consumidor_recebimentos = recebimentos.criar_consumidor(config.rabbitmq_url) if config.rabbitmq_url else None
+    # CQRS (C-05): projetor do acompanhamento, no mesmo consumidor reutilizável e inbox de Compras.
+    consumidor_projecao = projecao.criar_consumidor(config.rabbitmq_url) if config.rabbitmq_url else None
     monitor_timeouts = saga.MonitorTimeoutsSaga() if config.rabbitmq_url else None
     if relay is not None:
         relay.iniciar()
@@ -38,6 +40,8 @@ async def lifespan(app: FastAPI):
         consumidor_saga.iniciar()
     if consumidor_recebimentos is not None:
         consumidor_recebimentos.iniciar()
+    if consumidor_projecao is not None:
+        consumidor_projecao.iniciar()
     if monitor_timeouts is not None:
         monitor_timeouts.iniciar()
     yield
@@ -45,6 +49,8 @@ async def lifespan(app: FastAPI):
         monitor_timeouts.parar()
     if consumidor_recebimentos is not None:
         consumidor_recebimentos.parar()
+    if consumidor_projecao is not None:
+        consumidor_projecao.parar()
     if consumidor_saga is not None:
         consumidor_saga.parar()
     if relay is not None:

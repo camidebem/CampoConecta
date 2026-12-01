@@ -103,7 +103,9 @@ Eventos que alimentam a projeção (nomes canônicos):
 | `CompraRecebida` | `status = RECEBIDA`, `entrega_status = RECEBIDA` |
 | `LiberacaoPagamentoRegistrada` | `pagamento_status = LIBERADO` |
 
-O projetor é um consumidor comum: grava na inbox e faz o *upsert* na mesma transação. A regra de ordem é **por agregado**: aplica apenas se `evento.aggregate_version > linha.versao`, o que impede uma mensagem antiga de regredir o estado.
+O projetor é um consumidor comum: grava na inbox e faz o *upsert* na mesma transação. A regra de ordem é **por agregado**: aplica apenas se `evento.aggregate_version >= linha.versao`, o que impede uma mensagem antiga de regredir o estado.
+
+> **Ajuste na implementação (Parte 4):** o projeto original dizia `>`. Na implementação, a SAGA emite alguns eventos distintos da mesma compra com a **mesma** versão (por exemplo, `SagaProgrediu` e `CompraCancelada` na mesma transação); com `>`, o segundo seria descartado. Com `>=`, os dois são aplicados, e a repetição de uma **mesma** mensagem continua sem efeito porque a inbox a descarta pelo `messageId`. Evento que chega antes do `CompraCriada` volta para a fila de retry até a linha existir. Implementação: [`servicos/compras/app/projecao.py`](../../servicos/compras/app/projecao.py).
 
 A projeção consome **apenas eventos de Compras**. Assim, todos têm a Compra como agregado e a comparação de versão é válida. Eventos de Entregas (`EntregaAgendada`, `EntregaRecebida`) têm a Entrega como agregado, com contador próprio, e não poderiam ser ordenados contra a versão da linha. Seus dados entram primeiro no modelo de escrita de Compras e chegam à projeção por `CompraConfirmada` e `CompraRecebida`.
 
@@ -112,7 +114,7 @@ A projeção consome **apenas eventos de Compras**. Assim, todos têm a Compra c
 | Item | Definição |
 |---|---|
 | Meta | até **5 segundos** entre o `COMMIT` da escrita e a leitura refletindo a mudança, em operação normal no ambiente de teste |
-| Situação | **meta de projeto, ainda não medida** — a medição entra na Parte 4 |
+| Situação | **medida na Parte 4** (01/12/2026, SAGA real entre os quatro serviços): a projeção aparece ~0,5 s depois da homologação, chega a `CONFIRMADA` em ~1,6 s, a `CANCELADA` (com compensação) em ~3,2 s, e reflete recebimento e pagamento em ~0,5 s. Dentro da meta. |
 | Transparência | a resposta expõe `updated_at`; a interface mostra "atualizando" enquanto o evento não chega e permite nova consulta |
 | Limite de negócio | nenhuma decisão (reservar, cancelar, liberar pagamento) é tomada com base na projeção |
 

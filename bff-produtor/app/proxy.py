@@ -15,6 +15,9 @@ from fastapi.responses import Response
 LOGGER = logging.getLogger(__name__)
 PREFIXO_EXTERNO = "/produtor"
 TIMEOUT = float(os.environ.get("HTTP_TIMEOUT", "2"))
+# O assistente gera texto com um LLM local (Ollama, só processador): leva alguns segundos.
+# Ele mesmo tem timeout, retry e fallback; o BFF só não pode desistir antes dele.
+TIMEOUT_ASSISTENTE = float(os.environ.get("ASSISTENTE_TIMEOUT", "60"))
 LIMITE_REGISTROS = 10000
 SERVICOS = {
     "editais": os.environ.get("EDITAIS_URL", "http://editais:8000").rstrip("/"),
@@ -29,6 +32,13 @@ HEADERS_REPASSADOS = (
     "if-match",
     "if-none-match",
     "prefer",
+    # Identidade já validada pelo gateway (ele substitui qualquer valor enviado pelo cliente).
+    # Os serviços usam o papel em regras do contrato: por exemplo, Compras nunca mostra o
+    # link de liberação de pagamento para a escola.
+    "x-authenticated-subject",
+    "x-authenticated-role",
+    "x-authenticated-institution",
+    "x-authenticated-producer",
 )
 HEADERS_RESPOSTA = (
     "cache-control",
@@ -86,7 +96,7 @@ async def chamada(
         raise HTTPException(status_code=status, detail=detail)
     query = list(request.query_params.multi_items()) if parametros is None else list(parametros.items() if isinstance(parametros, Mapping) else parametros)
     try:
-        async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+        async with httpx.AsyncClient(timeout=TIMEOUT_ASSISTENTE if servico == "assistente" else TIMEOUT) as client:
             return await client.request(
                 metodo or request.method,
                 f"{base}/api/v1/{caminho.lstrip('/')}",

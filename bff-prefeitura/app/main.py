@@ -255,6 +255,60 @@ async def _listar_editais(request: Request, status_solicitado: str | None = None
     )
 
 
+async def _escolas_permitidas(request: Request, papel: str) -> set[str] | Response:
+    """Escolas cujas compras o usuário pode ver: a própria (escola) ou as da prefeitura (gestor)."""
+    instituicao_id = request.headers.get("x-authenticated-institution", "")
+    if not instituicao_id:
+        raise HTTPException(status_code=403, detail="Instituição ausente no token.")
+    if papel == "escola":
+        return {instituicao_id}
+    escolas = await _escolas_da_instituicao(request)
+    if isinstance(escolas, Response):
+        return escolas
+    return {str(escola.get("id")) for escola in escolas}
+
+
+async def _listar_compras(request: Request) -> Response:
+    papel = _papel(request, {"gestor", "escola"})
+    permitidas = await _escolas_permitidas(request, papel)
+    if isinstance(permitidas, Response):
+        return permitidas
+    filtros = {
+        chave: request.query_params[chave]
+        for chave in ("status", "editalId", "produtorId")
+        if request.query_params.get(chave)
+    }
+    filtro_escola = request.query_params.get("escolaId")
+    if papel == "escola":
+        filtros["escolaId"] = next(iter(permitidas))
+    elif filtro_escola:
+        if filtro_escola not in permitidas:
+            return JSONResponse(proxy.paginar([], request, chave="id"))
+        filtros["escolaId"] = filtro_escola
+    compras, falha = await proxy.coletar_paginas("compras", "compras", request, filtros)
+    if falha:
+        return proxy.repassar(falha, request)
+    visiveis = [c for c in compras or [] if str(c.get("escolaId")) in permitidas]
+    return JSONResponse(
+        proxy.paginar(visiveis, request, chave="id"),
+        headers={"X-Correlation-Id": request.state.correlation_id},
+    )
+
+
+async def _verificar_compra(request: Request, papel: str, compra_id: str) -> Response | None:
+    """404 se a compra não for de uma escola que o usuário pode ver (não revela que ela existe)."""
+    permitidas = await _escolas_permitidas(request, papel)
+    if isinstance(permitidas, Response):
+        return permitidas
+    response = await proxy.chamada("compras", f"compras/{compra_id}", request, metodo="GET", parametros=[])
+    if response.status_code >= 400:
+        return proxy.repassar(response, request)
+    compra = await proxy.json_resposta(response)
+    if str(compra.get("escolaId")) not in permitidas:
+        raise HTTPException(status_code=404, detail="Compra não encontrada.")
+    return None
+
+
 async def _consultar_edital(request: Request, edital_id: str) -> tuple[dict[str, Any] | None, Response | None]:
     response = await proxy.chamada(
         "editais", f"editais/{edital_id}", request, metodo="GET", parametros=[],
@@ -324,6 +378,12 @@ async def _despachar_proxy(request: Request, template: str, servico: str) -> Res
         return await _listar_propostas(request)
     if template == "/capacidades" and request.method == "GET":
         return await _listar_capacidades(request)
+    if template == "/compras" and request.method == "GET":
+        return await _listar_compras(request)
+    if template in ("/compras/{id}", "/compras/{id}/acompanhamento") and request.method == "GET":
+        falha = await _verificar_compra(request, papel, request.path_params["id"])
+        if falha:
+            return falha
 
     if template == "/entregas" and request.method == "GET":
         instituicao_id = request.headers.get("x-authenticated-institution", "")
@@ -332,6 +392,20 @@ async def _despachar_proxy(request: Request, template: str, servico: str) -> Res
                 raise HTTPException(status_code=403, detail="Instituição ausente no token.")
             parametros = [(k, v) for k, v in parametros if k != "escolaId"]
             parametros.append(("escolaId", instituicao_id))
+        else:
+            # Gestor: só as entregas das escolas da própria prefeitura.
+            permitidas = await _escolas_permitidas(request, papel)
+            if isinstance(permitidas, Response):
+                return permitidas
+            filtros = {k: v for k, v in request.query_params.items() if k not in {"pagina", "tamanho", "direcao"}}
+            entregas, falha = await proxy.coletar_paginas("entregas", "entregas", request, filtros)
+            if falha:
+                return proxy.repassar(falha, request)
+            visiveis = [e for e in entregas or [] if str(e.get("escolaId")) in permitidas]
+            return JSONResponse(
+                proxy.paginar(visiveis, request, chave="id"),
+                headers={"X-Correlation-Id": request.state.correlation_id},
+            )
 
     if template == "/editais" and request.method == "POST":
         try:
