@@ -5,3 +5,4 @@ uvicorn[standard]==0.32.1
 psycopg[c]==3.2.3
 psycopg-pool==3.2.4
 email-validator==2.2.0
+pika==1.3.2

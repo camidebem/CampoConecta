@@ -6,7 +6,7 @@ Campos desconhecidos são recusados (additionalProperties: false no contrato).
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Texto200 = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 
@@ -52,6 +52,43 @@ class ItemEditalCriacao(Entrada):
     escolaId: UUID
     produto: Texto200
     quantidade: Quantidade
+
+
+Versao = Annotated[int, Field(ge=1)]
+
+
+class ItemEditalAjuste(Entrada):
+    # Omitir um campo preserva o valor atual; enviar null é inválido.
+    id: UUID
+    escolaId: UUID = None
+    produto: Texto200 = None
+    quantidade: Quantidade = None
+
+    @model_validator(mode="after")
+    def _algum_campo(self):
+        if len(self.model_fields_set - {"id"}) == 0:
+            raise ValueError("informe ao menos um campo além de id")
+        return self
+
+
+class EditalAjuste(Entrada):
+    versao: Versao
+    titulo: Texto200 = None
+    prazoEntrega: AwareDatetime = None
+    criterios: list[CriterioAlocacao] = Field(default=None, min_length=1)
+    itens: list[ItemEditalAjuste] = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _algum_campo(self):
+        if len(self.model_fields_set - {"versao"}) == 0:
+            raise ValueError("informe ao menos um campo além de versao")
+        return self
+
+
+class TransicaoEdital(Entrada):
+    # Versão lida pelo cliente: protege contra publicar ou encerrar um edital
+    # que mudou depois da última consulta.
+    versao: Versao
 
 
 class EditalCriacao(Entrada):

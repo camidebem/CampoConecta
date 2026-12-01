@@ -79,6 +79,104 @@ O CampoConecta atua como uma ponte direta entre a oferta (produtores locais) e a
 - **Logística:** A entrega dos alimentos é agendada e, posteriormente, confirmada fisicamente na escola recebedora.
 - **Pagamento:** Após a confirmação do recebimento da mercadoria, o sistema libera o pagamento ao produtor.
 
+<a id="visao-geral-arquitetura"></a>
+
+## 🏗️ Visão Geral da Arquitetura e Comunicação
+
+Os clientes acessam o sistema só pelo **API Gateway**, que valida o token no `authn-verify` e encaminha para o **BFF** de cada cliente. Os BFFs consultam os **quatro serviços de domínio**, cada um com o seu PostgreSQL (database per service). **Compras** orquestra a **SAGA** "confirmar compra" por mensagens no **RabbitMQ**, sempre via outbox, e mantém o **modelo de leitura do CQRS** (`acompanhamento_compra`).
+
+```mermaid
+flowchart TB
+    subgraph CLI["Clientes"]
+        direction LR
+        WEB["Portal web<br/>prefeitura e escola"]
+        APP["App móvel<br/>produtor"]
+    end
+
+    subgraph BORDA["Borda"]
+        direction LR
+        GW["API Gateway<br/>NGINX"]
+        AV["authn-verify<br/>valida JWT"]
+        BP["BFF prefeitura"]
+        BR["BFF produtor"]
+    end
+
+    subgraph DOM["Serviços de domínio, cada um com o seu PostgreSQL"]
+        direction LR
+        subgraph SE["Editais"]
+            direction TB
+            E["Editais"]
+            DE[("BD Editais<br/>+ outbox/inbox")]
+        end
+        subgraph SO["Ofertas"]
+            direction TB
+            O["Ofertas"]
+            DO[("BD Ofertas<br/>+ outbox/inbox")]
+        end
+        subgraph SC["Compras"]
+            direction TB
+            C["Compras<br/>orquestrador da SAGA"]
+            DCW[("BD Compras: escrita<br/>+ outbox/inbox")]
+            DCR[("BD Compras: leitura<br/>acompanhamento_compra")]
+        end
+        subgraph SL["Entregas"]
+            direction TB
+            L["Entregas"]
+            DL[("BD Entregas<br/>+ outbox/inbox")]
+        end
+    end
+
+    MQ{{"RabbitMQ<br/>comandos, respostas e eventos"}}
+
+    WEB -->|"/prefeitura/api/v1"| GW
+    APP -->|"/produtor/api/v1"| GW
+    GW -.->|"auth_request"| AV
+    GW --> BP
+    GW --> BR
+
+    BP --> E
+    BP --> C
+    BP --> L
+    BR --> E
+    BR --> O
+    BR --> C
+    BR --> L
+
+    C -->|"consulta"| E
+    C -->|"consulta"| O
+
+    E --> DE
+    O --> DO
+    C -->|"escrita"| DCW
+    C -->|"leitura"| DCR
+    L --> DL
+    DCW -.->|"projetor CQRS"| DCR
+
+    C <-.->|"comandos e respostas da SAGA"| MQ
+    MQ <-.->|"1 AlocarDemanda (compensável)"| E
+    MQ <-.->|"2 ReservarOferta (compensável)"| O
+    MQ <-.->|"3 AgendarEntrega (pivô)"| L
+
+    classDef cliente fill:#e0f7fa,stroke:#00838f,color:#004d40
+    classDef borda fill:#eceff1,stroke:#455a64,color:#263238
+    classDef servico fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef orquestrador fill:#fff3e0,stroke:#e65100,color:#bf360c
+    classDef banco fill:#f5f5f5,stroke:#616161,color:#212121
+    classDef leitura fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef broker fill:#fce4ec,stroke:#ad1457,color:#880e4f
+    class WEB,APP cliente
+    class GW,AV,BP,BR borda
+    class E,O,L servico
+    class C orquestrador
+    class DE,DO,DCW,DL banco
+    class DCR leitura
+    class MQ broker
+```
+
+Setas contínuas são chamadas HTTP; setas tracejadas são mensagens assíncronas (outbox → relay → RabbitMQ → inbox) ou a atualização da projeção CQRS. Os números são os passos da SAGA: **1 e 2 compensáveis, 3 pivô**, e o passo 4 (confirmar a compra, local em Compras) é **retentável**.
+
+A legenda completa, o caminho de uma requisição, o diagrama da SAGA aplicada sobre os serviços e o que já está implementado estão em [**Visão geral da arquitetura**](docs/parte2/09-visao-geral-arquitetura.md).
+
 ## Executar a Parte 3
 
 Pré-requisitos: Docker Engine ou Docker Desktop com contêineres Linux e Docker Compose v2.
@@ -108,16 +206,17 @@ docker compose up -d --build --wait --wait-timeout 180
 docker compose ps
 ```
 
-Esta frente completa contém **quatorze contêineres**: gateway, frontend,
-authn-verify, dois BFFs, quatro serviços FastAPI, quatro PostgreSQL e RabbitMQ. Todos devem
-aparecer como `healthy`. A primeira construção baixa imagens e compila o
-driver PostgreSQL; pode levar alguns minutos.
+Esta composição contém **dezessete contêineres**: gateway, frontend,
+authn-verify, dois BFFs, cinco serviços FastAPI, cinco PostgreSQL, RabbitMQ e
+Ollama. Os serviços com healthcheck devem aparecer como `healthy`; o Ollama
+aparece como `running`, pois não tem healthcheck. A primeira construção baixa
+imagens, compila o driver PostgreSQL e pode baixar os modelos do Ollama; pode
+levar alguns minutos.
 
 | Serviço | Operações implementadas nesta frente |
 |---|---|
-| Editais | `GET /api/v1/escolas`, `GET /api/v1/editais`, `POST /api/v1/editais` e publicação |
-| Compras | `POST /api/v1/propostas`, `GET /api/v1/propostas` e `GET /api/v1/propostas/{id}` |
-| Entregas | `POST /api/v1/capacidades`, `GET /api/v1/capacidades` e `GET /api/v1/capacidades/{id}` |
+| Compras | `POST /api/v1/propostas`, `GET /api/v1/propostas/{id}` |
+| Entregas | `POST /api/v1/capacidades`, `GET /api/v1/capacidades/{id}` |
 | Todos os serviços de domínio | `GET /health`, consultando o próprio banco |
 | Gateway | `/health` |
 | authn-verify | emissão e validação JWT de desenvolvimento |
@@ -131,9 +230,10 @@ reenvios recuperam a resposta original. Migrações são aplicadas na inicializa
 
 Os serviços usam `aplicacao`, `mensageria` e somente sua rede `dados-*`. Cada banco
 fica exclusivamente em sua rede interna; o RabbitMQ fica em `mensageria`, com
-volume nomeado e healthcheck. A `borda` contém o gateway, o `authn-verify`
-e os BFFs. O gateway é o único publicador externo na porta
-`127.0.0.1:8080`; os BFFs ficam nas redes `borda + aplicacao`.
+volume nomeado e healthcheck. A `borda` contém frontend, gateway, `authn-verify`
+e BFFs; o assistente se comunica com o Ollama pela rede `ia`. O gateway é o único
+publicador externo na porta `127.0.0.1:8080`; os BFFs ficam nas redes
+`borda + aplicacao`.
 
 Para desenvolvimento, o override já existente permite acessar os Swagger de
 Editais e Ofertas em `http://localhost:8001/docs` e `http://localhost:8002/docs`:
@@ -160,9 +260,6 @@ O primeiro script testa as APIs e cria dados de demonstração persistentes. Com
 a publicação de edital ainda não tem endpoint implementado, ele publica **somente
 o edital de teste** por SQL executado pelo serviço Editais, dono daquele banco.
 Não há endpoint público para criar compras nem publicação automática em produção.
-Ao final, os IDs da prefeitura, escola e produtor ficam visíveis para entrar na
-interface com vínculos que correspondem aos registros criados. Cada execução
-cria novos registros e mantém os anteriores nos volumes.
 
 A sonda comprova acesso às APIs e bloqueio dos quatro bancos por DNS e por IP
 direto, a partir de um contêiner descartável na rede `aplicacao`, sem credenciais.
@@ -205,33 +302,27 @@ Para encerrar preservando os dados: `docker compose down`. Os quatro bancos e o
 RabbitMQ usam volumes nomeados. As credenciais iniciais são aplicadas somente na
 criação dos volumes; trocar o `.env` depois não altera as senhas já persistidas.
 
-Limites desta etapa: o JWT é de desenvolvimento e os BFFs fazem as verificações
-de papel e escopo disponíveis nos contratos; não substitui autenticação de
-produção. O provisionamento institucional e a autorização ponta a ponta em cada
-serviço ainda exigem integração com uma fonte autoritativa de vínculos. O modelo
-base mantém idempotência sem escopo por usuário.
-RabbitMQ está preparado; SAGA, consumidores, outbox e CQRS entram na Parte 4.
+Limites desta etapa: autenticação/autorização por recurso e provisionamento de
+vínculos institucionais ainda dependem da integração de borda e da conciliação
+dos contratos. O modelo base mantém idempotência sem escopo por usuário.
+RabbitMQ, outbox/inbox e o fluxo de compras da SAGA são implementados nesta
+composição. O Ollama é uma dependência opcional do assistente: na primeira subida,
+os modelos configurados podem levar alguns minutos para baixar.
 Detalhes em [serviços, redes e mensageria](docs/parte3/04-servicos-redes-mensageria.md).
 Os resultados reproduzidos estão no [relatório de validação](docs/parte3/VALIDACAO.md).
 
 ## Interface da Parte 4
 
-A aplicação React/Vite é servida pelo NGINX do gateway na mesma origem dos BFFs.
-Com Docker Compose disponível, suba o ambiente com `docker compose up -d --build`;
-depois abra `http://localhost:8080`. A raiz do gateway entrega a interface, e
-`/prefeitura/api/v1` e `/produtor/api/v1` continuam protegidos por JWT.
+A aplicação React/Vite é servida pelo NGINX do frontend e acessada pela mesma
+origem do gateway. Com o Compose em execução, abra `http://localhost:8080`.
+As áreas disponíveis são `/prefeitura`, `/produtor` e `/demo`; as chamadas aos
+BFFs passam pelo gateway e usam JWT.
 
-O acesso exibido pela interface emite tokens de desenvolvimento para os perfis
-gestor, escola e produtor. Informe o UUID de um cadastro existente; essa emissão
-local não substitui um provedor de identidade em produção. Erros de API e recursos
-ainda sem implementação são exibidos explicitamente, sem respostas de exemplo.
-
-As áreas disponíveis são `/prefeitura`, `/produtor` e `/demo`. O painel de
-demonstração consulta editais, propostas, capacidades e saúde dos serviços. Compras,
-SAGA, CQRS e métricas do assistente ainda não possuem implementação persistida.
-
-O Compose ainda não declara o contêiner `assistente`/Ollama; por isso, o assistente
-é informado como indisponível e não gera respostas simuladas.
+O acesso pela interface emite tokens de desenvolvimento para os perfis gestor,
+escola e produtor. Informe o UUID de um cadastro existente; a emissão local não
+substitui um provedor de identidade nem confirma o vínculo em uma fonte
+autoritativa. A interface exibe erros de API e recursos indisponíveis em vez de
+substituí-los por dados fictícios.
 
 ## 📚 Documentação
 
@@ -240,6 +331,7 @@ A documentação da **Parte 2 (arquitetura)** fica em `docs/`. O ponto de partid
 | Documento | Conteúdo |
 |---|---|
 | [Base comum](docs/parte2/00-base-comum.md) | Referência única: escopo, serviços, SAGA, CQRS, outbox e organização dos documentos |
+| [Visão geral da arquitetura](docs/parte2/09-visao-geral-arquitetura.md) | Diagrama único de comunicação, caminho de uma requisição e a SAGA aplicada sobre os serviços (compensável, pivô e retentável) |
 | [Serviços e fronteiras](docs/parte2/01-servicos.md) | Decomposição, justificativa das fronteiras, alternativas descartadas, diagramas e padrões |
 | [Dados, consistência e outbox](docs/parte2/02-dados-outbox.md) | Modelo de dados, concorrência nas reservas, consistência eventual, outbox e inbox |
 | [CQRS em Compras](docs/parte2/03-cqrs.md) | Modelo de escrita e leitura, projeção `AcompanhamentoCompra`, defasagem e reconstrução |
@@ -250,6 +342,7 @@ A documentação da **Parte 2 (arquitetura)** fica em `docs/`. O ponto de partid
 | [Princípios e padrões](docs/parte2/08-padroes-e-principios.md) | SOLID, padrões GoF e padrões arquiteturais aplicados ao projeto |
 | [ADRs](docs/adr/README.md) | Decisões registradas com contexto, alternativas consideradas e consequências |
 | [Plano de trabalho](docs/planejamento/plano-parte2.md) | Distribuição das frentes, tarefas e matriz de fechamento |
+| [Plano da Parte 4](docs/planejamento/plano-parte4.md) | Sistema em funcionamento: front, SAGA, CQRS, assistente com LLM local, divisão e prazos |
 
 > A Parte 2 é documental: não há sistema em execução nesta etapa. A implementação, os containers e a integração de LLM pertencem às Partes 3 e 4.
 
@@ -271,14 +364,23 @@ Os contratos também podem ser abertos em qualquer visualizador OpenAPI (por exe
 
 | Critério | Peso | Onde está a evidência |
 |---|---:|---|
-| Decomposição e fronteiras dos serviços | 15% | [`01-servicos.md`](docs/parte2/01-servicos.md) §2–§4, com diagramas em §8–§9 |
+| Decomposição e fronteiras dos serviços | 15% | [`01-servicos.md`](docs/parte2/01-servicos.md) §2–§4, com diagramas em §8–§9; visão geral em [`09-visao-geral-arquitetura.md`](docs/parte2/09-visao-geral-arquitetura.md) |
 | Contrato REST | 15% | [`openapi/`](docs/parte2/openapi/README.md): seis contratos, versionamento justificado e HATEOAS em Compra |
 | Gateway e routing | 10% | [`04-gateway-bffs.md`](docs/parte2/04-gateway-bffs.md) §1–§2 e [`gateway/nginx`](docs/parte2/gateway/nginx/nginx.conf) |
 | BFF (2 clientes distintos) | 10% | [`04-gateway-bffs.md`](docs/parte2/04-gateway-bffs.md) §3–§4 e os dois contratos de BFF |
 | Database per service, consistência e outbox | 15% | [`02-dados-outbox.md`](docs/parte2/02-dados-outbox.md) §1–§10 |
-| SAGA | 20% | [`05-saga.md`](docs/parte2/05-saga.md) §6–§9 e [`06-mensagens.md`](docs/parte2/06-mensagens.md) |
+| SAGA | 20% | [`05-saga.md`](docs/parte2/05-saga.md) §6–§9, a SAGA aplicada em [`09-visao-geral-arquitetura.md`](docs/parte2/09-visao-geral-arquitetura.md) §4 e [`06-mensagens.md`](docs/parte2/06-mensagens.md) |
 | CQRS | 10% | [`03-cqrs.md`](docs/parte2/03-cqrs.md) |
 | Apresentação e arguição | 5% | demonstração oral a partir destes documentos |
+
+### Ajustes após a devolutiva da Parte 2
+
+| Apontamento | Antes | Depois |
+|---|---|---|
+| Faltava uma visão geral da arquitetura | Cada padrão (SAGA, CQRS, outbox, gateway/BFF) tinha os seus diagramas, mas nenhum mostrava o sistema inteiro | [Diagrama geral](docs/parte2/09-visao-geral-arquitetura.md) com clientes, gateway, authn-verify, BFFs, serviços, bancos com outbox/inbox, RabbitMQ, CQRS e os passos da SAGA, também reproduzido [no topo deste README](#visao-geral-arquitetura) |
+| A SAGA estava descrita, mas não aplicada à arquitetura | O fluxo era explicado em documento próprio, sem mostrar onde cada passo acontece nem o papel de cada passo | [SAGA aplicada sobre os serviços](docs/parte2/09-visao-geral-arquitetura.md#4-a-saga-aplicada-sobre-a-arquitetura), com cada passo classificado como compensável, pivô ou retentável, e a [classificação justificada](docs/parte2/05-saga.md#61-classificação-dos-passos-compensável-pivô-e-retentável) em `05-saga.md` |
+
+A SAGA, o outbox/relay e a projeção CQRS estão **projetados** na Parte 2. A infraestrutura que eles usam (bancos isolados por serviço e RabbitMQ) já está em execução desde a Parte 3, e a implementação, com a demonstração de uma falha e da compensação, é entregue na Parte 4.
 
 ## 👥 Integrantes
 
@@ -304,3 +406,11 @@ Os contratos também podem ser abertos em qualquer visualizador OpenAPI (por exe
     </td>
   </tr>
 </table>
+
+## Parte 3
+
+[Vídeo de apresentação de todos os integrantes — terceira etapa](https://drive.google.com/file/d/1mvpnf018JTYjkTYtWUa8cwXK-2PbKOam/view?usp=sharing)
+
+### Sistema rodando: apenas comandos
+
+[Vídeo da subida do sistema completo e dos recursos em execução](docs/parte3/video/demonstracao-comandos.mp4): gravação do terminal mostrando o sistema completo subindo com um único comando e os recursos em execução.

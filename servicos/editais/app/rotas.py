@@ -124,6 +124,38 @@ def criar_escola(dados: EscolaCriacao, request: Request,
     return idempotencia.executar(request, idempotency_key, dados.model_dump(mode="json"), acao)
 
 
+@router.get("/escolas", tags=["escolas"])
+def listar_escolas(
+    pagina: int = Query(1, ge=1),
+    tamanho: int = Query(20, ge=1, le=50),
+    prefeituraId: UUID | None = None,
+    ativo: bool | None = None,
+):
+    # A restrição por papel (gestor vê só a própria prefeitura) é aplicada pelo BFF,
+    # que repassa a prefeitura autenticada no filtro prefeituraId.
+    filtros, params = [], []
+    if prefeituraId:
+        filtros.append("prefeitura_id = %s")
+        params.append(prefeituraId)
+    if ativo is not None:
+        filtros.append("ativo = %s")
+        params.append(ativo)
+    where = ("WHERE " + " AND ".join(filtros)) if filtros else ""
+
+    with db.conexao() as conn:
+        total = conn.execute(f"SELECT count(*) AS n FROM escola {where}", params).fetchone()["n"]
+        linhas = conn.execute(
+            f"SELECT * FROM escola {where} ORDER BY id LIMIT %s OFFSET %s",
+            [*params, tamanho, (pagina - 1) * tamanho],
+        ).fetchall()
+
+    return {
+        "items": [_escola(l) for l in linhas],
+        "paginacao": {"pagina": pagina, "tamanho": tamanho, "total": total,
+                      "totalPaginas": math.ceil(total / tamanho)},
+    }
+
+
 @router.get("/escolas/{id}", tags=["escolas"])
 def obter_escola(id: UUID):
     with db.conexao() as conn:
