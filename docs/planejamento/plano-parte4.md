@@ -46,9 +46,9 @@
 - [ ] **J-01:** outbox + relay nos serviços (tabela `outbox`, publicação com *publisher confirm*, backoff). → [`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §7
 - [ ] **J-02:** inbox + consumidor com idempotência por `messageId`, retry e DLQ. → [`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §8–§9
 - [ ] **J-03:** planos de alocação em Compras: `POST /planos-alocacao`, `GET /planos-alocacao`, `GET /planos-alocacao/{id}`, `PATCH /planos-alocacao/{id}`. → [`compras.openapi.json`](../parte2/openapi/compras.openapi.json)
-- [ ] **J-04:** homologação `POST /planos-alocacao/{id}/homologacoes` (`202`), que cria as compras e inicia as SAGAs. → [`05-saga.md`](../parte2/05-saga.md) §3
+- [ ] **J-04:** homologação `POST /planos-alocacao/{id}/homologacoes` (`202`), que insere as compras na tabela `compra` (criada em C-13) e inicia as SAGAs. → [`05-saga.md`](../parte2/05-saga.md) §3
 - [ ] **J-05:** orquestrador: `saga_compra`, `saga_operacao`, avanço passo a passo e compensações em ordem inversa. → [`05-saga.md`](../parte2/05-saga.md) §4–§6
-- [ ] **J-06:** participantes: `AlocarDemanda`/`LiberarDemanda` (Editais), `ReservarOferta`/`LiberarOferta` (Ofertas), `AgendarEntrega`/`CancelarAgendamento` (Entregas), com `UPDATE` condicional; cria as tabelas `alocacao_demanda`, `reserva_oferta`, `agendamento` e `entrega`. → [`06-mensagens.md`](../parte2/06-mensagens.md) §3
+- [ ] **J-06:** participantes: `AlocarDemanda`/`LiberarDemanda` (Editais), `ReservarOferta`/`LiberarOferta` (Ofertas), `AgendarEntrega`/`CancelarAgendamento` (Entregas), com `UPDATE` condicional; cria as tabelas `alocacao_demanda` e `agendamento` e **grava** em `reserva_oferta` e `entrega`, que já existem (criadas em C-13). → [`06-mensagens.md`](../parte2/06-mensagens.md) §3
 - [ ] **J-07:** eventos para a projeção: `CompraCriada`, `SagaProgrediu`, `CompraConfirmada`, `CompraCancelada`. → [`03-cqrs.md`](../parte2/03-cqrs.md) §4
 - [ ] **J-08:** cenário de falha reproduzível: escola sem capacidade logística na janela → `AgendamentoRejeitado` → `LiberarOferta` → `LiberarDemanda` → Compra `CANCELADA`. → [`05-saga.md`](../parte2/05-saga.md) §8
 - [ ] **J-09:** `POST /propostas/{id}/retiradas`, `GET /compras/{id}/saga` (novo, seção 7.1).
@@ -62,10 +62,11 @@
 *Já construiu o modelo base dos serviços, Editais, Ofertas e os bancos.*
 
 - [x] **C-01:** Editais: `GET /escolas`, `PATCH /editais/{id}`, `POST /editais/{id}/publicacoes`, `POST /editais/{id}/encerramentos`. → [`editais.openapi.json`](../parte2/openapi/editais.openapi.json)
-- [ ] **C-02:** Ofertas: `PATCH /produtores/{id}`, `PATCH /ofertas/{id}`, `GET /reservas/{id}` (este depois da tabela `reserva_oferta` de J-06). → [`ofertas.openapi.json`](../parte2/openapi/ofertas.openapi.json)
+- [x] **C-02:** Ofertas: `PATCH /produtores/{id}`, `PATCH /ofertas/{id}`, `GET /reservas/{id}` (lê a tabela `reserva_oferta` de C-13). → [`ofertas.openapi.json`](../parte2/openapi/ofertas.openapi.json)
 - [ ] **C-03:** Compras, leitura: `GET /propostas`, `GET /compras`, `GET /compras/{id}`. → [`compras.openapi.json`](../parte2/openapi/compras.openapi.json)
-- [ ] **C-04:** Entregas, consultas: `GET /capacidades`, `PATCH /capacidades/{id}`, `GET /entregas`, `GET /entregas/{id}`. → [`entregas.openapi.json`](../parte2/openapi/entregas.openapi.json)
+- [x] **C-04:** Entregas, consultas: `GET /capacidades`, `PATCH /capacidades/{id}`, `GET /entregas`, `GET /entregas/{id}`. → [`entregas.openapi.json`](../parte2/openapi/entregas.openapi.json)
 - [ ] **C-05:** CQRS: projetor que consome os eventos de Compras e grava `acompanhamento_compra`; `GET /compras/{id}/acompanhamento` lendo só a projeção. → [`03-cqrs.md`](../parte2/03-cqrs.md)
+- [x] **C-13:** tabelas compartilhadas com a SAGA, seguindo o modelo de dados da Parte 2 ([`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §3): `reserva_oferta` em Ofertas, `compra` em Compras e `entrega` em Entregas. Camily cria as tabelas e os endpoints de consulta; José só grava nelas na SAGA (J-04 e J-06).
 - [ ] **C-06:** infraestrutura do LLM no compose: `ollama` (com volume para os modelos), `pg-assistente` com pgvector e o serviço `assistente` (seção 7.3).
 - [ ] **C-07:** RAG: ingestão dos documentos, divisão em trechos, embeddings, gravação no pgvector, recuperação e geração com chain do LangChain.
 - [ ] **C-08:** tool do LangChain que consulta os editais abertos em Editais (dados reais do sistema).
@@ -97,7 +98,7 @@
 
 | Fase | José | Camily | Daniel |
 |---|---|---|---|
-| **1. Fundações** (ninguém depende de ninguém) | Outbox/relay e inbox (J-01, J-02) | Endpoints de Editais, Ofertas e Entregas (C-01, C-02, C-04) e infraestrutura do Ollama (C-06) | Cliente comum dos BFFs (D-01) e estrutura do front (D-05) |
+| **1. Fundações** (ninguém depende de ninguém) | Outbox/relay e inbox (J-01, J-02) | Endpoints de Editais, Ofertas e Entregas (C-01, C-02, C-04), tabelas compartilhadas com a SAGA (C-13) e infraestrutura do Ollama (C-06) | Cliente comum dos BFFs (D-01) e estrutura do front (D-05) |
 | **2. Fluxo principal** | Planos, homologação, orquestrador e participantes (J-03 a J-06) | Consultas de Compras (C-03) e RAG com tool (C-07, C-08) | Endpoints dos BFFs e telas, com dados de exemplo onde o serviço ainda não existe (D-02, D-03, D-06, D-07) |
 | **3. Partes que dependem das outras** | Eventos, falha, retirada e `/saga` (J-07 a J-09) | CQRS (C-05), `GET /reservas/{id}`, resiliência e API do assistente (C-09, C-10) | Painel `/demo` e rotas do assistente (D-04, D-08) |
 | **4. Fechamento** | Recebimento e pagamento (J-10, J-11) | Avaliação, latência e custo (C-11, C-12) | Dados de demonstração e README (D-09, D-10) |
@@ -110,6 +111,7 @@ Ao final: ensaio da história completa pelo navegador, incluindo a falha, e todo
 |---|---|---|
 | Endpoints de serviços e BFFs | Todos | **Já definidos** nos OpenAPI da Parte 2 ([`openapi/`](../parte2/openapi/README.md)); donos na seção 6 |
 | Eventos da projeção CQRS | José → Camily | **Já definidos** em [`06-mensagens.md`](../parte2/06-mensagens.md) §5 (`CompraCriada`, `SagaProgrediu`, `CompraConfirmada`, `CompraCancelada`) |
+| Tabelas `reserva_oferta`, `compra` e `entrega` | Camily → José | Criadas por Camily (C-13) seguindo [`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §3; a SAGA grava nelas |
 | Linha do tempo da SAGA para o painel | José ↔ Daniel | **Proposta** na seção 7.1 |
 | API do assistente | Camily ↔ Daniel | **Proposta** na seção 7.2 |
 | Nomes novos no compose e no `.env` | Todos | **Proposta** na seção 7.3 |
@@ -129,15 +131,15 @@ Situação em 29/11: **18 de 90** operações dos contratos implementadas.
 | Editais | `POST /editais/{id}/encerramentos` | Camily | — |
 | Ofertas | `PATCH /produtores/{id}` | Camily | — |
 | Ofertas | `PATCH /ofertas/{id}` | Camily | — |
-| Ofertas | `GET /reservas/{id}` | Camily | Tabela `reserva_oferta` (J-06) |
+| Ofertas | `GET /reservas/{id}` | Camily | Tabela `reserva_oferta` (C-13); dados aparecem com as reservas da SAGA (J-06) |
 | Compras | `GET /propostas` | Camily | — |
-| Compras | `GET /compras` | Camily | Compras criadas na homologação (J-04) |
-| Compras | `GET /compras/{id}` | Camily | J-04 |
+| Compras | `GET /compras` | Camily | Tabela `compra` (C-13); dados aparecem com a homologação (J-04) |
+| Compras | `GET /compras/{id}` | Camily | Tabela `compra` (C-13) |
 | Compras | `GET /compras/{id}/acompanhamento` | Camily | Projeção CQRS (C-05) |
 | Entregas | `GET /capacidades` | Camily | — |
 | Entregas | `PATCH /capacidades/{id}` | Camily | — |
-| Entregas | `GET /entregas` | Camily | Entregas criadas no agendamento (J-06) |
-| Entregas | `GET /entregas/{id}` | Camily | J-06 |
+| Entregas | `GET /entregas` | Camily | Tabela `entrega` (C-13); dados aparecem com o agendamento da SAGA (J-06) |
+| Entregas | `GET /entregas/{id}` | Camily | Tabela `entrega` (C-13) |
 | Compras | `POST /propostas/{id}/retiradas` | José | — |
 | Compras | `POST /planos-alocacao` | José | — |
 | Compras | `GET /planos-alocacao` | José | — |
