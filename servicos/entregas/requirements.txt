@@ -4,3 +4,4 @@ uvicorn[standard]==0.32.1
 # só existe no estágio "builder" do Dockerfile; a imagem final leva apenas libpq5.
 psycopg[c]==3.2.3
 psycopg-pool==3.2.4
+pika==1.3.2
