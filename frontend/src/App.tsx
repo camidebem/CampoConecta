@@ -50,6 +50,37 @@ type Capacidade = {
   capacidadeKg: string;
   reservadoKg: string;
 };
+type PlanoItem = {
+  id: string;
+  propostaId: string;
+  quantidade: { valor: string; unidade: string };
+  status: string;
+  compraId?: string;
+  compraStatus?: string;
+};
+type PlanoAlocacao = {
+  id: string;
+  editalId: string;
+  status: string;
+  versao: number;
+  snapshotAt: string;
+  itens: PlanoItem[];
+};
+type PassoSaga = {
+  ordem: number;
+  comando: string;
+  servico: string;
+  tipo: 'EXECUCAO' | 'COMPENSACAO';
+  estado: 'PENDENTE' | 'CONCLUIDO' | 'REJEITADO' | 'DESCONHECIDO';
+  atualizadoEm: string;
+};
+type LinhaTempoSaga = {
+  compraId: string;
+  sagaId: string;
+  estado: 'EM_ANDAMENTO' | 'COMPENSANDO' | 'CONCLUIDA' | 'CANCELADA';
+  motivoFalha: string | null;
+  passos: PassoSaga[];
+};
 type Notice = { tone: 'success' | 'error' | 'info'; text: string };
 
 function useRemote<T>(path: string, refresh = 0) {
@@ -136,7 +167,7 @@ function App() {
         : !allowed
           ? <section className="content-panel"><h1>Perfil sem acesso</h1><p className="muted">Esta área não está disponível para o perfil atual. Troque de perfil para continuar.</p></section>
           : page === 'prefeitura'
-            ? <PrefeituraPage claims={claims} notify={setNotice} />
+            ? <PrefeituraPage claims={claims} notify={setNotice} onOpenDemo={() => navigate('/demo')} />
             : page === 'produtor'
               ? <ProdutorPage claims={claims} notify={setNotice} />
               : <DemoPage />}
@@ -313,7 +344,7 @@ function Toast({ notice, onClose }: { notice: Notice; onClose: () => void }) {
 
 type PrefeituraTab = 'visao' | 'editais' | 'propostas' | 'planos' | 'compras' | 'capacidades' | 'entregas';
 
-function PrefeituraPage({ claims, notify }: { claims: TokenClaims; notify: (notice: Notice) => void }) {
+function PrefeituraPage({ claims, notify, onOpenDemo }: { claims: TokenClaims; notify: (notice: Notice) => void; onOpenDemo: () => void }) {
   const [tab, setTab] = useState<PrefeituraTab>('visao');
   const tabs: Array<[PrefeituraTab, string]> = claims.papel === 'gestor'
     ? [['visao', 'Visão geral'], ['editais', 'Editais'], ['propostas', 'Propostas'], ['planos', 'Planos'], ['compras', 'Compras'], ['capacidades', 'Capacidades'], ['entregas', 'Entregas']]
@@ -332,7 +363,7 @@ function PrefeituraPage({ claims, notify }: { claims: TokenClaims; notify: (noti
       {tab === 'visao' && <PrefeituraOverview onSelect={setTab} isManager={claims.papel === 'gestor'} />}
       {tab === 'editais' && <EditaisView claims={claims} notify={notify} />}
       {tab === 'propostas' && <PropostasView />}
-      {tab === 'planos' && <UnavailableFeature title="Planos de alocação" detail="A API de planos e o fluxo de homologação/SAGA ainda não estão implementados nos serviços disponíveis." />}
+      {tab === 'planos' && <PlanosView notify={notify} onOpenDemo={onOpenDemo} />}
       {tab === 'compras' && <ComprasView />}
       {tab === 'capacidades' && claims.papel === 'gestor' && <CapacidadesView notify={notify} />}
       {tab === 'entregas' && <EntregasView />}
@@ -483,6 +514,133 @@ function PropostasView() {
         <span className="row-icon row-icon-sun">P</span><div className="row-main"><strong>{item.snapshot?.produtorNome ?? 'Produtor familiar'}</strong><small>{item.snapshot?.editalTitulo ?? item.editalId} · {item.quantidade.valor} {item.quantidade.unidade}</small></div>
         <StatusPill value={item.status} /><span className="row-price">{item.precoUnitario ? money(item.precoUnitario.valor, item.precoUnitario.moeda) : '—'}</span>
       </article>)}</div>
+    </section>
+  );
+}
+
+function PlanosView({ notify, onOpenDemo }: { notify: (notice: Notice) => void; onOpenDemo: () => void }) {
+  const [refresh, setRefresh] = useState(0);
+  const { result, loading, error } = useRemote<Page<PlanoAlocacao>>('/prefeitura/api/v1/planos-alocacao?pagina=1&tamanho=50', refresh);
+  const { result: editais, error: editaisError } = useRemote<Page<Edital>>('/prefeitura/api/v1/editais?pagina=1&tamanho=50&status=PUBLICADO');
+  const [editalId, setEditalId] = useState('');
+  const [busyCreate, setBusyCreate] = useState(false);
+  const [busyHomologar, setBusyHomologar] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editalId && editais?.data.items[0]) setEditalId(editais.data.items[0].id);
+  }, [editalId, editais]);
+
+  const editalTitleById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const e of editais?.data.items ?? []) map.set(e.id, e.titulo);
+    return map;
+  }, [editais]);
+
+  const gerarPlano = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!editalId) return;
+    setBusyCreate(true);
+    try {
+      await mutateApi<PlanoAlocacao>('POST', '/prefeitura/api/v1/planos-alocacao', { editalId });
+      notify({ tone: 'success', text: 'Plano de alocação sugerido gerado.' });
+      setRefresh((value) => value + 1);
+    } catch (cause) {
+      notify({ tone: 'error', text: cause instanceof Error ? cause.message : 'Não foi possível gerar o plano.' });
+    } finally {
+      setBusyCreate(false);
+    }
+  };
+
+  const homologar = async (plano: PlanoAlocacao) => {
+    setBusyHomologar(plano.id);
+    try {
+      const atualizado = await mutateApi<PlanoAlocacao>(
+        'POST',
+        `/prefeitura/api/v1/planos-alocacao/${plano.id}/homologacoes`,
+        { versao: plano.versao },
+      );
+      const qtdCompras = atualizado.itens?.filter((item) => item.compraId).length ?? 0;
+      notify({
+        tone: 'success',
+        text: `Plano homologado (202): ${qtdCompras} compra(s) enviada(s) para a SAGA.`,
+      });
+      setRefresh((value) => value + 1);
+    } catch (cause) {
+      notify({ tone: 'error', text: cause instanceof Error ? cause.message : 'Não foi possível homologar o plano.' });
+    } finally {
+      setBusyHomologar(null);
+    }
+  };
+
+  const planos = result?.data.items ?? [];
+  return (
+    <section className="content-panel">
+      <div className="panel-heading">
+        <div>
+          <p className="eyebrow">Alocação e homologação (SAGA)</p>
+          <h2>Planos de alocação</h2>
+          <p>Gere a sugestão determinística de um edital publicado e homologue para disparar a SAGA.</p>
+        </div>
+        <button className="button button-secondary" type="button" onClick={onOpenDemo}>
+          Abrir painel /demo ↗
+        </button>
+      </div>
+      <form className="inline-form" onSubmit={gerarPlano}>
+        <label>
+          Edital publicado
+          <select value={editalId} onChange={(event) => setEditalId(event.target.value)} required disabled={!editais?.data.items.length}>
+            <option value="">Selecione um edital</option>
+            {(editais?.data.items ?? []).map((edital) => (
+              <option key={edital.id} value={edital.id}>{edital.titulo}</option>
+            ))}
+          </select>
+        </label>
+        <button className="button button-primary" disabled={busyCreate || !editalId}>
+          {busyCreate ? 'Gerando…' : 'Gerar plano sugerido'}
+        </button>
+      </form>
+      <LoadingLine loading={loading} />
+      {error && <InlineError text={error} />}
+      {editaisError && <InlineError text={`Falha ao carregar editais: ${editaisError}`} />}
+      {result && planos.length === 0 && <p className="empty-state">Nenhum plano de alocação registrado para esta prefeitura.</p>}
+      <div className="list-stack">
+        {planos.map((plano) => (
+          <div className="purchase-row" key={plano.id}>
+            <div className="list-row">
+              <span className="row-icon row-icon-field">A</span>
+              <div className="row-main">
+                <strong>{editalTitleById.get(plano.editalId) ?? `Edital ${shortId(plano.editalId)}`}</strong>
+                <small>Plano {shortId(plano.id)} · v{plano.versao} · {plano.itens.length} item(ns)</small>
+              </div>
+              <StatusPill value={plano.status} />
+              {plano.status === 'SUGERIDO' ? (
+                <button
+                  className="button button-small button-primary"
+                  type="button"
+                  disabled={busyHomologar === plano.id || plano.itens.length === 0}
+                  onClick={() => void homologar(plano)}
+                >
+                  {busyHomologar === plano.id ? 'Homologando…' : 'Homologar'}
+                </button>
+              ) : (
+                <button className="button button-small button-secondary" type="button" onClick={onOpenDemo}>
+                  Ver SAGA
+                </button>
+              )}
+            </div>
+            {plano.itens.length > 0 && (
+              <div className="purchase-detail">
+                {plano.itens.map((item) => (
+                  <p key={item.id}>
+                    <span>Item {shortId(item.id)}:</span> {item.quantidade.valor} {item.quantidade.unidade} · {item.status}
+                    {item.compraId ? ` · Compra ${shortId(item.compraId)} (${item.compraStatus ?? 'PENDENTE'})` : ''}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
@@ -654,23 +812,156 @@ function DemoPage() {
   }>('/prefeitura/api/v1/dashboard', refresh);
   const { result: proposals, error: proposalsError } = useRemote<Page<Proposta>>('/prefeitura/api/v1/propostas?pagina=1&tamanho=50', refresh);
   const { result: capabilities, error: capabilitiesError } = useRemote<Page<Capacidade>>('/prefeitura/api/v1/capacidades?pagina=1&tamanho=50', refresh);
+  const { result: planos, error: planosError } = useRemote<Page<PlanoAlocacao>>('/prefeitura/api/v1/planos-alocacao?pagina=1&tamanho=50', refresh);
+
+  const comprasDosPlanos = useMemo(() => {
+    const lista: Array<{ compraId: string; status: string; planoId: string }> = [];
+    const vistos = new Set<string>();
+    for (const plano of [...(planos?.data.items ?? [])].reverse()) {
+      for (const item of plano.itens) {
+        if (item.compraId && !vistos.has(item.compraId)) {
+          vistos.add(item.compraId);
+          lista.push({
+            compraId: item.compraId,
+            status: item.compraStatus ?? 'PENDENTE',
+            planoId: plano.id,
+          });
+        }
+      }
+    }
+    return lista;
+  }, [planos]);
+
+  const [selectedCompraId, setSelectedCompraId] = useState('');
+  const [saga, setSaga] = useState<LinhaTempoSaga | null>(null);
+  const [sagaLoading, setSagaLoading] = useState(false);
+  const [sagaError, setSagaError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (comprasDosPlanos.length > 0 && !comprasDosPlanos.some((c) => c.compraId === selectedCompraId)) {
+      setSelectedCompraId(comprasDosPlanos[0].compraId);
+    }
+  }, [comprasDosPlanos, selectedCompraId]);
+
+  const carregarSaga = useCallback(async (compraId: string) => {
+    if (!compraId) {
+      setSaga(null);
+      return;
+    }
+    setSagaLoading(true);
+    setSagaError(null);
+    try {
+      const resp = await getApi<LinhaTempoSaga>(`/prefeitura/api/v1/compras/${compraId}/saga`);
+      setSaga(resp.data);
+    } catch (cause) {
+      setSagaError(cause instanceof Error ? cause.message : 'Falha ao consultar linha do tempo da SAGA.');
+    } finally {
+      setSagaLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!selectedCompraId) return;
+    void carregarSaga(selectedCompraId);
+  }, [selectedCompraId, refresh, carregarSaga]);
+
+  useEffect(() => {
+    if (!selectedCompraId || !saga) return;
+    if (saga.estado !== 'EM_ANDAMENTO' && saga.estado !== 'COMPENSANDO') return;
+    const timer = window.setInterval(() => {
+      void carregarSaga(selectedCompraId);
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [selectedCompraId, saga, carregarSaga]);
+
+  const confirmadas = comprasDosPlanos.filter((c) => c.status === 'CONFIRMADA' || c.status === 'RECEBIDA').length;
+  const canceladas = comprasDosPlanos.filter((c) => c.status === 'CANCELADA').length;
+
   return <>
-    <PageHeading kicker="Verificação integrada" title="Estado real dos serviços." description="Este painel consulta as APIs disponíveis. Recursos sem backend aparecem como pendentes, sem dados ilustrativos." action={<button className="button button-secondary" type="button" onClick={() => setRefresh((value) => value + 1)}>Atualizar status</button>} />
-    <LoadingLine loading={loading} />{error && <InlineError text={error} />}{proposalsError && <InlineError text={`Falha ao consultar propostas: ${proposalsError}`} />}{capabilitiesError && <InlineError text={`Falha ao consultar capacidades: ${capabilitiesError}`} />}
+    <PageHeading
+      kicker="Verificação integrada"
+      title="Linha do tempo da SAGA e serviços."
+      description="Acompanhe em tempo real cada passo executado ou compensado nas homologações da prefeitura."
+      action={<button className="button button-secondary" type="button" onClick={() => setRefresh((value) => value + 1)}>Atualizar status</button>}
+    />
+    <LoadingLine loading={loading || sagaLoading} />
+    {error && <InlineError text={error} />}
+    {proposalsError && <InlineError text={`Falha ao consultar propostas: ${proposalsError}`} />}
+    {capabilitiesError && <InlineError text={`Falha ao consultar capacidades: ${capabilitiesError}`} />}
+    {planosError && <InlineError text={`Falha ao consultar planos: ${planosError}`} />}
     <div className="demo-overview">
       <article><span>Editais publicados</span><strong>{dashboard ? dashboard.data.dashboard.editaisPublicados : '—'}</strong><small>Quantidade informada pelo BFF</small></article>
       <article><span>Propostas persistidas</span><strong>{proposals ? proposals.data.paginacao?.total ?? proposals.data.items.length : '—'}</strong><small>Consulta ao serviço de compras</small></article>
-      <article><span>Capacidades logísticas</span><strong>{capabilities ? capabilities.data.paginacao?.total ?? capabilities.data.items.length : '—'}</strong><small>Consulta ao serviço de entregas</small></article>
+      <article><span>Compras homologadas</span><strong>{comprasDosPlanos.length}</strong><small>{confirmadas} confirmada(s) · {canceladas} cancelada(s)</small></article>
     </div>
     <div className="demo-grid">
+      <section className="content-panel demo-saga">
+        <div className="panel-heading">
+          <div>
+            <p className="eyebrow">Orquestração SAGA</p>
+            <h2>Linha do tempo por compra</h2>
+          </div>
+          {comprasDosPlanos.length > 0 && (
+            <select
+              aria-label="Selecionar compra para ver a SAGA"
+              value={selectedCompraId}
+              onChange={(event) => setSelectedCompraId(event.target.value)}
+            >
+              {comprasDosPlanos.map((c) => (
+                <option key={c.compraId} value={c.compraId}>
+                  Compra {shortId(c.compraId)} · {c.status}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
+        {sagaError && <InlineError text={sagaError} />}
+        {comprasDosPlanos.length === 0 ? (
+          <p className="empty-state">Nenhuma compra homologada encontrada. Gere e homologue um plano na aba Planos para iniciar uma SAGA.</p>
+        ) : saga && (
+          <>
+            <div className="saga-caption">
+              <StatusPill value={saga.estado} />
+              <span>Compra {shortId(saga.compraId)} · SAGA {shortId(saga.sagaId)}</span>
+              {(saga.estado === 'EM_ANDAMENTO' || saga.estado === 'COMPENSANDO') && (
+                <span className="live-refresh"><i /> Atualizando automaticamente</span>
+              )}
+            </div>
+            {saga.motivoFalha && (
+              <div className="failure-callout" role="status">
+                <strong>Falha detectada na SAGA — compensação acionada</strong>
+                <span>{saga.motivoFalha}</span>
+              </div>
+            )}
+            <ol className="timeline">
+              {saga.passos.map((passo) => {
+                const isFailed = passo.estado === 'REJEITADO';
+                const isComp = passo.tipo === 'COMPENSACAO';
+                const itemClass = isFailed ? 'step-failed' : isComp ? 'step-compensation' : '';
+                const mark = isFailed ? '✗' : isComp ? '↺' : passo.estado === 'CONCLUIDO' ? '✓' : '…';
+                return (
+                  <li key={passo.ordem} className={itemClass}>
+                    <span className="timeline-mark" aria-hidden="true">{mark}</span>
+                    <div>
+                      <strong>{passo.ordem}. {passo.comando}</strong>
+                      <small>{passo.servico} · {passo.tipo === 'COMPENSACAO' ? 'Compensação' : 'Execução'} · {formatDateTime(passo.atualizadoEm)}</small>
+                    </div>
+                    <span className="step-status">{passo.estado}</span>
+                  </li>
+                );
+              })}
+            </ol>
+          </>
+        )}
+      </section>
       <section className="content-panel">
         <p className="eyebrow">Saúde dos serviços</p><h2>Disponibilidade consultada</h2>
         <div className="list-stack">
           <div className="list-row"><span className="row-icon row-icon-field">C</span><div className="row-main"><strong>Compras</strong><small>Healthcheck do serviço</small></div><StatusPill value={dashboard?.data.dashboard.compras.status ?? 'DESCONHECIDO'} /></div>
           <div className="list-row"><span className="row-icon row-icon-blue">E</span><div className="row-main"><strong>Entregas</strong><small>Healthcheck do serviço</small></div><StatusPill value={dashboard?.data.dashboard.entregas.status ?? 'DESCONHECIDO'} /></div>
+          <div className="list-row"><span className="row-icon row-icon-sun">L</span><div className="row-main"><strong>Capacidades logísticas</strong><small>Janelas cadastradas</small></div><span className="row-price">{capabilities ? capabilities.data.paginacao?.total ?? capabilities.data.items.length : '—'}</span></div>
         </div>
       </section>
-      <section className="content-panel cqrs-panel"><p className="eyebrow">Limite conhecido</p><h2>Compra e SAGA não implementadas</h2><p>As APIs disponíveis persistem propostas e capacidades logísticas. Não existem registros reais de compra, eventos SAGA, projeção CQRS ou métricas do assistente para demonstrar.</p></section>
     </div>
   </>;
 }
@@ -691,6 +982,11 @@ function InlineError({ text }: { text: string }) {
 function formatDate(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
+}
+
+function formatDateTime(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 function money(value: string, currency: string) {
