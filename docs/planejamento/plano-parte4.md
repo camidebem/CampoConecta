@@ -67,7 +67,7 @@
 - [x] **C-04:** Entregas, consultas: `GET /capacidades`, `PATCH /capacidades/{id}`, `GET /entregas`, `GET /entregas/{id}`. → [`entregas.openapi.json`](../parte2/openapi/entregas.openapi.json)
 - [ ] **C-05:** CQRS: projetor que consome os eventos de Compras e grava `acompanhamento_compra`; `GET /compras/{id}/acompanhamento` lendo só a projeção. → [`03-cqrs.md`](../parte2/03-cqrs.md)
 - [x] **C-13:** tabelas compartilhadas com a SAGA, seguindo o modelo de dados da Parte 2 ([`02-dados-outbox.md`](../parte2/02-dados-outbox.md) §3): `reserva_oferta` em Ofertas, `compra` em Compras e `entrega` em Entregas. Camily cria as tabelas e os endpoints de consulta; José só grava nelas na SAGA (J-04 e J-06).
-- [ ] **C-06:** infraestrutura do LLM no compose: `ollama` (com volume para os modelos), `pg-assistente` com pgvector e o serviço `assistente` (seção 7.3).
+- [x] **C-06:** infraestrutura do LLM no compose: `ollama` (com volume para os modelos), `pg-assistente` com pgvector e o serviço `assistente` (seção 7.3).
 - [ ] **C-07:** RAG: ingestão dos documentos, divisão em trechos, embeddings, gravação no pgvector, recuperação e geração com chain do LangChain.
 - [ ] **C-08:** tool do LangChain que consulta os editais abertos em Editais (dados reais do sistema).
 - [ ] **C-09:** resiliência (pelo menos 2 exigidas): timeout + retry com backoff, cache das respostas, fallback quando o modelo cai e circuit breaker.
