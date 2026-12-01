@@ -452,6 +452,17 @@
             "example": "00000010-0000-4000-8000-000000000001"
           },
           {
+            "name": "produtorId",
+            "in": "query",
+            "required": false,
+            "description": "Produtor da entrega. Usado pelo BFF produtor para aplicar o vínculo autenticado.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000005-0000-4000-8000-000000000001"
+          },
+          {
             "name": "inicioDesde",
             "in": "query",
             "required": false,
