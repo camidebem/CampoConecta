@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import db, erros, migracoes, rotas_ajustes
+from . import db, erros, migracoes, rotas_ajustes, rotas_reservas
 from .config import carregar
 from .rotas import router
 
@@ -60,3 +60,4 @@ def health():
 
 app.include_router(router, prefix="/api/v1")
 app.include_router(rotas_ajustes.router, prefix="/api/v1")
+app.include_router(rotas_reservas.router, prefix="/api/v1")
