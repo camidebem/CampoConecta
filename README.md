@@ -108,15 +108,16 @@ docker compose up -d --build --wait --wait-timeout 180
 docker compose ps
 ```
 
-Esta frente completa contém **treze contêineres**: gateway, authn-verify,
-dois BFFs, quatro serviços FastAPI, quatro PostgreSQL e RabbitMQ. Todos devem
+Esta frente completa contém **quatorze contêineres**: gateway, frontend,
+authn-verify, dois BFFs, quatro serviços FastAPI, quatro PostgreSQL e RabbitMQ. Todos devem
 aparecer como `healthy`. A primeira construção baixa imagens e compila o
 driver PostgreSQL; pode levar alguns minutos.
 
 | Serviço | Operações implementadas nesta frente |
 |---|---|
-| Compras | `POST /api/v1/propostas`, `GET /api/v1/propostas/{id}` |
-| Entregas | `POST /api/v1/capacidades`, `GET /api/v1/capacidades/{id}` |
+| Editais | `GET /api/v1/escolas`, `GET /api/v1/editais`, `POST /api/v1/editais` e publicação |
+| Compras | `POST /api/v1/propostas`, `GET /api/v1/propostas` e `GET /api/v1/propostas/{id}` |
+| Entregas | `POST /api/v1/capacidades`, `GET /api/v1/capacidades` e `GET /api/v1/capacidades/{id}` |
 | Todos os serviços de domínio | `GET /health`, consultando o próprio banco |
 | Gateway | `/health` |
 | authn-verify | emissão e validação JWT de desenvolvimento |
@@ -159,6 +160,9 @@ O primeiro script testa as APIs e cria dados de demonstração persistentes. Com
 a publicação de edital ainda não tem endpoint implementado, ele publica **somente
 o edital de teste** por SQL executado pelo serviço Editais, dono daquele banco.
 Não há endpoint público para criar compras nem publicação automática em produção.
+Ao final, os IDs da prefeitura, escola e produtor ficam visíveis para entrar na
+interface com vínculos que correspondem aos registros criados. Cada execução
+cria novos registros e mantém os anteriores nos volumes.
 
 A sonda comprova acesso às APIs e bloqueio dos quatro bancos por DNS e por IP
 direto, a partir de um contêiner descartável na rede `aplicacao`, sem credenciais.
@@ -201,12 +205,33 @@ Para encerrar preservando os dados: `docker compose down`. Os quatro bancos e o
 RabbitMQ usam volumes nomeados. As credenciais iniciais são aplicadas somente na
 criação dos volumes; trocar o `.env` depois não altera as senhas já persistidas.
 
-Limites desta etapa: autenticação/autorização por recurso e provisionamento de
-vínculos institucionais ainda dependem da integração de borda e da conciliação
-dos contratos. O modelo base mantém idempotência sem escopo por usuário.
+Limites desta etapa: o JWT é de desenvolvimento e os BFFs fazem as verificações
+de papel e escopo disponíveis nos contratos; não substitui autenticação de
+produção. O provisionamento institucional e a autorização ponta a ponta em cada
+serviço ainda exigem integração com uma fonte autoritativa de vínculos. O modelo
+base mantém idempotência sem escopo por usuário.
 RabbitMQ está preparado; SAGA, consumidores, outbox e CQRS entram na Parte 4.
 Detalhes em [serviços, redes e mensageria](docs/parte3/04-servicos-redes-mensageria.md).
 Os resultados reproduzidos estão no [relatório de validação](docs/parte3/VALIDACAO.md).
+
+## Interface da Parte 4
+
+A aplicação React/Vite é servida pelo NGINX do gateway na mesma origem dos BFFs.
+Com Docker Compose disponível, suba o ambiente com `docker compose up -d --build`;
+depois abra `http://localhost:8080`. A raiz do gateway entrega a interface, e
+`/prefeitura/api/v1` e `/produtor/api/v1` continuam protegidos por JWT.
+
+O acesso exibido pela interface emite tokens de desenvolvimento para os perfis
+gestor, escola e produtor. Informe o UUID de um cadastro existente; essa emissão
+local não substitui um provedor de identidade em produção. Erros de API e recursos
+ainda sem implementação são exibidos explicitamente, sem respostas de exemplo.
+
+As áreas disponíveis são `/prefeitura`, `/produtor` e `/demo`. O painel de
+demonstração consulta editais, propostas, capacidades e saúde dos serviços. Compras,
+SAGA, CQRS e métricas do assistente ainda não possuem implementação persistida.
+
+O Compose ainda não declara o contêiner `assistente`/Ollama; por isso, o assistente
+é informado como indisponível e não gera respostas simuladas.
 
 ## 📚 Documentação
 

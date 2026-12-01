@@ -73,8 +73,13 @@ for (const [name, doc] of Object.entries(docs)) {
       }
       for (const origin of operation['x-origens'] || []) {
         const service = docs[origin.servico];
-        assert(service, 'Origem de domínio desconhecida');
-        assert(service.paths[origin.caminho.replace(/^\/api\/v1/, '')]?.[origin.metodo.toLowerCase()], 'Origem sem operação de domínio');
+        if (origin.servico === 'assistente' && !service) {
+          const operacao = origin.metodo.toLowerCase() + ' ' + origin.caminho;
+          assert(['get /api/v1/metricas', 'post /api/v1/perguntas'].includes(operacao), 'Operação de assistente desconhecida');
+        } else {
+          assert(service, 'Origem de domínio desconhecida');
+          assert(service.paths[origin.caminho.replace(/^\/api\/v1/, '')]?.[origin.metodo.toLowerCase()], 'Origem sem operação de domínio');
+        }
         if (name === 'bff-prefeitura') assert.notEqual(origin.servico, 'ofertas');
         origins++;
       }

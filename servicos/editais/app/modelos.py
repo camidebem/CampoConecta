@@ -60,3 +60,7 @@ class EditalCriacao(Entrada):
     prazoEntrega: AwareDatetime  # exige fuso horário
     criterios: list[CriterioAlocacao] = Field(min_length=1)
     itens: list[ItemEditalCriacao] = Field(min_length=1)
+
+
+class TransicaoEdital(Entrada):
+    versao: int = Field(ge=1)

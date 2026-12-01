@@ -1,11 +1,12 @@
 """Capacidades persistidas; agendamento e recebimento entram com a SAGA."""
 
 import uuid
+import math
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header, Query, Request
 
 from . import db, idempotencia
 from .erros import ErroApi
@@ -50,6 +51,46 @@ def criar_capacidade(dados: CapacidadeCriacao, request: Request,
         return Resultado(201, _capacidade(linha), f"/api/v1/capacidades/{linha['id']}")
 
     return idempotencia.executar(request, idempotency_key, dados.model_dump(mode="json"), acao)
+
+
+@router.get("/capacidades", tags=["capacidades"])
+def listar_capacidades(
+    pagina: int = Query(1, ge=1),
+    tamanho: int = Query(20, ge=1, le=50),
+    escolaId: UUID | None = None,
+    inicioDesde: datetime | None = None,
+    inicioAte: datetime | None = None,
+):
+    filtros, parametros = [], []
+    if escolaId:
+        filtros.append("escola_id = %s")
+        parametros.append(escolaId)
+    if inicioDesde:
+        filtros.append("janela_inicio >= %s")
+        parametros.append(inicioDesde)
+    if inicioAte:
+        filtros.append("janela_inicio <= %s")
+        parametros.append(inicioAte)
+    where = ("WHERE " + " AND ".join(filtros)) if filtros else ""
+
+    with db.conexao() as conn:
+        total = conn.execute(
+            f"SELECT count(*) AS n FROM capacidade_logistica {where}", parametros,
+        ).fetchone()["n"]
+        capacidades = conn.execute(
+            f"SELECT * FROM capacidade_logistica {where} ORDER BY id LIMIT %s OFFSET %s",
+            [*parametros, tamanho, (pagina - 1) * tamanho],
+        ).fetchall()
+
+    return {
+        "items": [_capacidade(capacidade) for capacidade in capacidades],
+        "paginacao": {
+            "pagina": pagina,
+            "tamanho": tamanho,
+            "total": total,
+            "totalPaginas": math.ceil(total / tamanho),
+        },
+    }
 
 
 @router.get("/capacidades/{id}", tags=["capacidades"])

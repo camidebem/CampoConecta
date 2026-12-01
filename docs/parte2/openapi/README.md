@@ -1,6 +1,6 @@
 # Contratos REST
 
-Os quatro contratos de domínio descrevem APIs internas; os dois contratos de BFF descrevem o acesso externo pelo gateway. Não há implementação ou implantação. A [documentação de gateway, BFFs e HATEOAS](../04-gateway-bffs.md) complementa os schemas; o [relatório de validação](VALIDACAO.md) registra verificações e limites.
+Os quatro contratos de domínio descrevem APIs internas; os dois contratos de BFF descrevem o acesso externo pelo gateway. O repositório já contém implementações parciais dos serviços e BFFs, mas validar estes arquivos não comprova integração em execução. A [documentação de gateway, BFFs e HATEOAS](../04-gateway-bffs.md) complementa os schemas; o [relatório de validação](VALIDACAO.md) registra verificações e limites.
 
 | Contrato OpenAPI 3.1.0 | Superfície |
 |---|---|
@@ -130,7 +130,7 @@ Códigos de máquina previstos além dos exemplos genéricos: `VERSAO_DESATUALIZ
 | HATEOAS | `_links` em Compras e BFFs, matriz de papel/estado/vínculo e exemplos de escola, gestor e produtor |
 | Validação | Relatório `VALIDACAO.md`, verificação estática reproduzível e ADR 0007 de acesso/BFFs |
 
-O [relatório de validação](VALIDACAO.md) consolida os seis contratos, a cobertura de operações REST, exemplos, origens, links e o teste de sintaxe NGINX. Isso verifica o projeto estático, não a implementação futura.
+O [relatório de validação](VALIDACAO.md) consolida os seis contratos, a cobertura de operações REST, exemplos, origens, links e o teste de sintaxe NGINX. As chamadas dos BFFs ao assistente RAG estão descritas nos contratos, mas o serviço do assistente não possui contrato OpenAPI próprio neste repositório; o verificador aceita somente as duas operações explicitamente declaradas nesses BFFs. Isso verifica o projeto estático, não a integração em execução.
 
 Para validar estrutura e referências com Node.js/npm:
 
