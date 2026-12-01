@@ -196,6 +196,17 @@
               ]
             },
             "example": "ENVIADA"
+          },
+          {
+            "name": "produtorId",
+            "in": "query",
+            "required": false,
+            "description": "Produtor da proposta. Usado pelo BFF produtor para aplicar o vínculo autenticado.",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "example": "00000005-0000-4000-8000-000000000001"
           }
         ],
         "responses": {
