@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import db, erros, migracoes, rotas_consultas
+from . import db, erros, migracoes, outbox, rotas_consultas
 from .config import carregar
 from .rotas import router
 
@@ -20,7 +20,20 @@ logging.basicConfig(
 async def lifespan(app: FastAPI):
     migracoes.aplicar(config.database_url)
     db.abrir(config)
+    relay = (
+        outbox.RelayOutbox(
+            config.rabbitmq_url,
+            intervalo_s=config.outbox_intervalo_s,
+            tamanho_lote=config.outbox_lote,
+        )
+        if config.rabbitmq_url
+        else None
+    )
+    if relay is not None:
+        relay.iniciar()
     yield
+    if relay is not None:
+        relay.parar()
     db.fechar()
 
 
