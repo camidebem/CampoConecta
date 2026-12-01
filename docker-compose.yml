@@ -86,6 +86,8 @@ services:
         condition: service_healthy
       ofertas:
         condition: service_healthy
+      compras:
+        condition: service_healthy
     networks: [borda, aplicacao]
 
   # -------------------------------------------------------------- mensageria

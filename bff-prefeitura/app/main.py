@@ -10,7 +10,7 @@ import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import proxy
+from . import proxy, rotas_saga
 
 app = FastAPI(title="CampoConecta - BFF Prefeitura", version="1.0.0")
 COMPRAS_URL = os.environ.get("COMPRAS_URL", "http://compras:8000").rstrip("/")
@@ -104,22 +104,15 @@ ROTAS_PROXY = [
     ("POST", "/editais/{id}/encerramentos", "editais", {"gestor"}),
     ("GET", "/propostas", "compras", {"gestor"}),
     ("GET", "/propostas/{id}", "compras", {"gestor"}),
-    ("POST", "/planos-alocacao", "compras", {"gestor"}),
-    ("GET", "/planos-alocacao", "compras", {"gestor"}),
-    ("GET", "/planos-alocacao/{id}", "compras", {"gestor"}),
-    ("PATCH", "/planos-alocacao/{id}", "compras", {"gestor"}),
-    ("POST", "/planos-alocacao/{id}/homologacoes", "compras", {"gestor"}),
     ("GET", "/compras", "compras", {"gestor", "escola"}),
     ("GET", "/compras/{id}", "compras", {"gestor", "escola"}),
     ("GET", "/compras/{id}/acompanhamento", "compras", {"gestor", "escola"}),
-    ("GET", "/compras/{id}/liberacao-pagamento", "compras", {"gestor"}),
     ("POST", "/capacidades", "entregas", {"gestor"}),
     ("GET", "/capacidades", "entregas", {"gestor"}),
     ("GET", "/capacidades/{id}", "entregas", {"gestor"}),
     ("PATCH", "/capacidades/{id}", "entregas", {"gestor"}),
     ("GET", "/entregas", "entregas", {"gestor", "escola"}),
     ("GET", "/entregas/{id}", "entregas", {"gestor", "escola"}),
-    ("POST", "/entregas/{id}/recebimentos", "entregas", {"escola"}),
 ]
 
 
@@ -456,3 +449,6 @@ async def metricas_assistente(request: Request):
     _papel(request, {"gestor"})
     response = await proxy.chamada("assistente", "metricas", request, metodo="GET", parametros=[])
     return proxy.repassar(response, request)
+
+
+app.include_router(rotas_saga.router, prefix="/api/v1")

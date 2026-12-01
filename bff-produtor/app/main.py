@@ -9,7 +9,7 @@ import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 
-from . import proxy
+from . import proxy, rotas_compras
 
 app = FastAPI(title="CampoConecta - BFF Produtor", version="1.0.0")
 EDITAIS_URL = os.environ.get("EDITAIS_URL", "http://editais:8000").rstrip("/")
@@ -98,11 +98,9 @@ ROTAS_PROXY = [
     ("POST", "/propostas", "compras", {"produtor"}),
     ("GET", "/propostas", "compras", {"produtor"}),
     ("GET", "/propostas/{id}", "compras", {"produtor"}),
-    ("POST", "/propostas/{id}/retiradas", "compras", {"produtor"}),
     ("GET", "/compras", "compras", {"produtor"}),
     ("GET", "/compras/{id}", "compras", {"produtor"}),
     ("GET", "/compras/{id}/acompanhamento", "compras", {"produtor"}),
-    ("GET", "/compras/{id}/liberacao-pagamento", "compras", {"produtor"}),
     ("GET", "/entregas", "entregas", {"produtor"}),
     ("GET", "/entregas/{id}", "entregas", {"produtor"}),
 ]
@@ -286,3 +284,6 @@ for _metodo, _caminho, _servico, _papeis in ROTAS_PROXY:
 @app.post("/api/v1/assistente/perguntas")
 async def pergunta_assistente(request: Request):
     return await _pergunta_assistente(request)
+
+
+app.include_router(rotas_compras.router, prefix="/api/v1")
