@@ -4049,6 +4049,104 @@
           }
         }
       }
+    },
+    "/compras/{id}/saga": {
+      "get": {
+        "tags": [
+          "compras"
+        ],
+        "operationId": "prefeitura_obterSagaCompra",
+        "summary": "Consultar linha do tempo da SAGA",
+        "description": "BFF prefeitura: papéis gestor e escola. Repassa para Compras GET /api/v1/compras/{id}/saga para exibição no painel /demo.",
+        "x-papeis": [
+          "gestor",
+          "escola"
+        ],
+        "x-autorizacao": "Gestor: compras da própria prefeitura; escola: compras da própria escola.",
+        "x-origens": [
+          {
+            "servico": "compras",
+            "metodo": "GET",
+            "caminho": "/api/v1/compras/{id}/saga"
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ComprasCorrelationId"
+          },
+          {
+            "$ref": "#/components/parameters/ComprasId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operação concluída.",
+            "headers": {
+              "X-Correlation-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Identificador propagado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComprasLinhaTempoSaga"
+                },
+                "example": {
+                  "compraId": "00000010-0000-4000-8000-000000000001",
+                  "sagaId": "00000019-0000-4000-8000-000000000001",
+                  "estado": "CONCLUIDA",
+                  "motivoFalha": null,
+                  "passos": [
+                    {
+                      "ordem": 1,
+                      "comando": "AlocarDemanda",
+                      "servico": "editais",
+                      "tipo": "EXECUCAO",
+                      "estado": "CONCLUIDO",
+                      "atualizadoEm": "2026-12-01T10:00:01-03:00"
+                    },
+                    {
+                      "ordem": 2,
+                      "comando": "ReservarOferta",
+                      "servico": "ofertas",
+                      "tipo": "EXECUCAO",
+                      "estado": "CONCLUIDO",
+                      "atualizadoEm": "2026-12-01T10:00:02-03:00"
+                    },
+                    {
+                      "ordem": 3,
+                      "comando": "AgendarEntrega",
+                      "servico": "entregas",
+                      "tipo": "EXECUCAO",
+                      "estado": "CONCLUIDO",
+                      "atualizadoEm": "2026-12-01T10:00:03-03:00"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/ComprasErro400"
+          },
+          "401": {
+            "$ref": "#/components/responses/ComprasErro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/ComprasErro403"
+          },
+          "404": {
+            "$ref": "#/components/responses/ComprasErro404"
+          },
+          "503": {
+            "$ref": "#/components/responses/ComprasErro503"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6146,6 +6244,91 @@
           "comprasPorStatus",
           "entregasAtrasadas",
           "consultadoEm"
+        ]
+      },
+      "ComprasPassoSaga": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "ordem": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "comando": {
+            "type": "string"
+          },
+          "servico": {
+            "type": "string"
+          },
+          "tipo": {
+            "type": "string",
+            "enum": [
+              "EXECUCAO",
+              "COMPENSACAO"
+            ]
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "PENDENTE",
+              "CONCLUIDO",
+              "REJEITADO",
+              "DESCONHECIDO"
+            ]
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "ordem",
+          "comando",
+          "servico",
+          "tipo",
+          "estado",
+          "atualizadoEm"
+        ]
+      },
+      "ComprasLinhaTempoSaga": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "compraId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sagaId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "EM_ANDAMENTO",
+              "COMPENSANDO",
+              "CONCLUIDA",
+              "CANCELADA"
+            ]
+          },
+          "motivoFalha": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "passos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ComprasPassoSaga"
+            }
+          }
+        },
+        "required": [
+          "compraId",
+          "sagaId",
+          "estado",
+          "passos"
         ]
       }
     },

@@ -6,6 +6,8 @@ import uuid
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
 
+from . import rotas_saga
+
 
 app = FastAPI(title="CampoConecta - BFF Prefeitura", version="1.0.0")
 EDITAIS_URL = os.environ.get("EDITAIS_URL", "http://editais:8000").rstrip("/")
@@ -91,3 +93,6 @@ async def dashboard(
         },
         "fontes": ["editais", "compras", "entregas"],
     }
+
+
+app.include_router(rotas_saga.router, prefix="/api/v1")
