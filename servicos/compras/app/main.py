@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
-from . import db, erros, migracoes, outbox, rotas_consultas, rotas_planos
+from . import db, erros, migracoes, outbox, rotas_consultas, rotas_planos, rotas_saga, saga
 from .config import carregar
 from .rotas import router
 
@@ -29,9 +29,19 @@ async def lifespan(app: FastAPI):
         if config.rabbitmq_url
         else None
     )
+    consumidor_saga = saga.criar_consumidor(config.rabbitmq_url) if config.rabbitmq_url else None
+    monitor_timeouts = saga.MonitorTimeoutsSaga() if config.rabbitmq_url else None
     if relay is not None:
         relay.iniciar()
+    if consumidor_saga is not None:
+        consumidor_saga.iniciar()
+    if monitor_timeouts is not None:
+        monitor_timeouts.iniciar()
     yield
+    if monitor_timeouts is not None:
+        monitor_timeouts.parar()
+    if consumidor_saga is not None:
+        consumidor_saga.parar()
     if relay is not None:
         relay.parar()
     db.fechar()
@@ -74,3 +84,4 @@ def health():
 app.include_router(router, prefix="/api/v1")
 app.include_router(rotas_consultas.router, prefix="/api/v1")
 app.include_router(rotas_planos.router, prefix="/api/v1")
+app.include_router(rotas_saga.router, prefix="/api/v1")
