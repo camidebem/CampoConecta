@@ -4147,6 +4147,54 @@
           }
         }
       }
+    },
+    "/assistente/metricas": {
+      "get": {
+        "operationId": "prefeitura_assistenteMetricas",
+        "tags": [
+          "assistente"
+        ],
+        "summary": "Consultar métricas do assistente",
+        "description": "Somente gestor. O BFF repassa a consulta ao assistente; indisponibilidade da fonte retorna 503.",
+        "x-papeis": [
+          "gestor"
+        ],
+        "x-autorizacao": "Apenas perfil gestor autenticado.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ComprasCorrelationId"
+          }
+        ],
+        "x-origens": [
+          {
+            "servico": "assistente",
+            "metodo": "GET",
+            "caminho": "/api/v1/metricas"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Métricas atuais do assistente.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/ComprasErro401"
+          },
+          "403": {
+            "$ref": "#/components/responses/ComprasErro403"
+          },
+          "503": {
+            "$ref": "#/components/responses/ComprasErro503"
+          }
+        }
+      }
     }
   },
   "components": {

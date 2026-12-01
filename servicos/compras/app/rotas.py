@@ -3,9 +3,10 @@
 import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Header, Query, Request
 from psycopg.types.json import Jsonb
 
 from . import db, dependencias, idempotencia
@@ -81,6 +82,46 @@ def criar_proposta(dados: PropostaCriacao, request: Request,
         return Resultado(201, _proposta(linha), f"/api/v1/propostas/{linha['id']}")
 
     return idempotencia.executar(request, idempotency_key, dados.model_dump(mode="json"), acao)
+
+
+@router.get("/propostas", tags=["propostas"])
+def listar_propostas(
+    pagina: int = Query(1, ge=1),
+    tamanho: int = Query(20, ge=1, le=50),
+    editalId: UUID | None = None,
+    produtorId: UUID | None = None,
+    status: Literal["ENVIADA", "ALOCADA", "RETIRADA", "REJEITADA"] | None = None,
+):
+    filtros, parametros = [], []
+    if editalId:
+        filtros.append("edital_id = %s")
+        parametros.append(editalId)
+    if produtorId:
+        filtros.append("produtor_id = %s")
+        parametros.append(produtorId)
+    if status:
+        filtros.append("status = %s")
+        parametros.append(status)
+    where = ("WHERE " + " AND ".join(filtros)) if filtros else ""
+
+    with db.conexao() as conn:
+        total = conn.execute(
+            f"SELECT count(*) AS n FROM proposta {where}", parametros,
+        ).fetchone()["n"]
+        propostas = conn.execute(
+            f"SELECT * FROM proposta {where} ORDER BY id LIMIT %s OFFSET %s",
+            [*parametros, tamanho, (pagina - 1) * tamanho],
+        ).fetchall()
+
+    return {
+        "items": [_proposta(proposta) for proposta in propostas],
+        "paginacao": {
+            "pagina": pagina,
+            "tamanho": tamanho,
+            "total": total,
+            "totalPaginas": (total + tamanho - 1) // tamanho,
+        },
+    }
 
 
 @router.get("/propostas/{id}", tags=["propostas"])
