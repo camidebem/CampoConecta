@@ -28,6 +28,13 @@ HEADERS_REPASSADOS = (
     "if-match",
     "if-none-match",
     "prefer",
+    # Identidade já validada pelo gateway (ele substitui qualquer valor enviado pelo cliente).
+    # Os serviços usam o papel em regras do contrato: por exemplo, Compras nunca mostra o
+    # link de liberação de pagamento para a escola.
+    "x-authenticated-subject",
+    "x-authenticated-role",
+    "x-authenticated-institution",
+    "x-authenticated-producer",
 )
 HEADERS_RESPOSTA = (
     "cache-control",

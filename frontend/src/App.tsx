@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { gsap } from 'gsap';
 import {
+  ApiError,
   clearToken,
   decodeToken,
   getApi,
@@ -80,6 +81,62 @@ type LinhaTempoSaga = {
   estado: 'EM_ANDAMENTO' | 'COMPENSANDO' | 'CONCLUIDA' | 'CANCELADA';
   motivoFalha: string | null;
   passos: PassoSaga[];
+};
+type Compra = {
+  id: string;
+  status: string;
+  estadoSaga: string;
+  quantidade: { valor: string; unidade: string };
+  valorTotal: { valor: string; moeda: string };
+  snapshot?: { editalTitulo?: string; escolaNome?: string; produtorNome?: string; produto?: string };
+};
+type Acompanhamento = {
+  compraId: string;
+  editalTitulo: string;
+  produtorNome: string;
+  escolaNome: string;
+  produto: string;
+  quantidade: { valor: string; unidade: string };
+  status: string;
+  etapaSaga: string;
+  entrega?: { id?: string; status: string; data?: string };
+  pagamento: { status: string };
+  updatedAt: string;
+  versao: number;
+};
+type Entrega = {
+  id: string;
+  compraId: string;
+  escolaId: string;
+  janela: { inicio: string; fim: string };
+  status: string;
+  recebidoEm?: string;
+};
+type FonteRag = { indice: number; documento: string; fonte: string; similaridade: number; trecho: string };
+type EditalAberto = {
+  editalId: string;
+  titulo: string;
+  prazoEntrega: string;
+  itens: Array<{ produto: string; saldo: { valor: string; unidade: string }; escola: string }>;
+};
+type RespostaAssistente = {
+  resposta: string;
+  rota: 'rag' | 'ferramenta' | 'sem_recuperacao';
+  fontes: FonteRag[];
+  editais: EditalAberto[];
+  usouCache: boolean;
+  usouFallback: boolean;
+  motivoFallback: string | null;
+  latenciaMs: number;
+};
+type MetricasAssistente = {
+  perguntas: number;
+  porRota: Record<string, number>;
+  cache: { acertos: number; taxaAcerto: number };
+  fallback: { respostas: number; taxa: number };
+  latenciaModeloMs: { media: number | null; p50: number | null; p95: number | null };
+  circuitoLlm: { estado: string };
+  baseConhecimento: { documentos: number; trechos: number };
 };
 type Notice = { tone: 'success' | 'error' | 'info'; text: string };
 
@@ -364,9 +421,9 @@ function PrefeituraPage({ claims, notify, onOpenDemo }: { claims: TokenClaims; n
       {tab === 'editais' && <EditaisView claims={claims} notify={notify} />}
       {tab === 'propostas' && <PropostasView />}
       {tab === 'planos' && <PlanosView notify={notify} onOpenDemo={onOpenDemo} />}
-      {tab === 'compras' && <ComprasView />}
+      {tab === 'compras' && <ComprasView base="/prefeitura" />}
       {tab === 'capacidades' && claims.papel === 'gestor' && <CapacidadesView notify={notify} />}
-      {tab === 'entregas' && <EntregasView />}
+      {tab === 'entregas' && <EntregasView papel={claims.papel} notify={notify} />}
     </>
   );
 }
@@ -403,7 +460,7 @@ function PrefeituraOverview({ onSelect, isManager }: { onSelect: (tab: Prefeitur
         <div className="attention-grid">
           {isManager && <AttentionCard icon="01" title="Revise as propostas" text="Consulte as propostas recebidas nos editais da instituição." action="Ver propostas" onClick={() => onSelect('propostas')} />}
           {isManager && <AttentionCard icon="02" title="Confirme a logística" text="Confira as janelas de recebimento registradas por escola." action="Ver capacidades" onClick={() => onSelect('capacidades')} />}
-          <AttentionCard icon="03" title="Acompanhe a compra" text="A camada de compras ainda não mantém operações persistidas." action="Ver situação" onClick={() => onSelect('compras')} />
+          <AttentionCard icon="03" title="Acompanhe a compra" text="Veja cada compra homologada mudar de etapa em tempo real." action="Ver compras" onClick={() => onSelect('compras')} />
         </div>
       </section>
     </>
@@ -433,9 +490,6 @@ function AttentionCard({ icon, title, text, action, onClick }: { icon: string; t
   return <article className="attention-card"><span className="attention-number">{icon}</span><div><h3>{title}</h3><p>{text}</p></div><button type="button" className="text-button" onClick={onClick}>{action}<span aria-hidden="true"> ↗</span></button></article>;
 }
 
-function UnavailableFeature({ title, detail }: { title: string; detail: string }) {
-  return <section className="content-panel"><p className="eyebrow">Funcionalidade não disponível</p><h2>{title}</h2><p className="muted">{detail}</p></section>;
-}
 
 function EditaisView({ claims, notify }: { claims: TokenClaims; notify: (notice: Notice) => void }) {
   const [refresh, setRefresh] = useState(0);
@@ -645,8 +699,93 @@ function PlanosView({ notify, onOpenDemo }: { notify: (notice: Notice) => void; 
   );
 }
 
-function ComprasView() {
-  return <UnavailableFeature title="Compras" detail="O serviço atual persiste propostas, mas ainda não possui modelo/rotas para compras, acompanhamento ou SAGA. Nenhum dado de exemplo será apresentado como operação real." />;
+// Compras homologadas e o acompanhamento de cada uma. A lista vem do modelo de ESCRITA
+// (GET /compras); o detalhe vem do modelo de LEITURA do CQRS (GET /compras/{id}/acompanhamento),
+// atualizado pelos eventos da SAGA. Enquanto a compra está em andamento, o detalhe se atualiza sozinho.
+function ComprasView({ base }: { base: '/prefeitura' | '/produtor' }) {
+  const [refresh, setRefresh] = useState(0);
+  const { result, loading, error } = useRemote<Page<Compra>>(`${base}/api/v1/compras?pagina=1&tamanho=50`, refresh);
+  const compras = result?.data.items ?? [];
+  const [selecionada, setSelecionada] = useState('');
+  useEffect(() => {
+    if (compras.length && !compras.some((c) => c.id === selecionada)) setSelecionada(compras[compras.length - 1].id);
+  }, [compras, selecionada]);
+  return (
+    <section className="content-panel">
+      <div className="panel-heading">
+        <div>
+          <p className="eyebrow">Compras homologadas</p>
+          <h2>Compras e acompanhamento</h2>
+          <p>Selecione uma compra para ver o acompanhamento, lido do modelo de leitura (CQRS).</p>
+        </div>
+        <button className="button button-secondary" type="button" onClick={() => setRefresh((v) => v + 1)}>Atualizar lista</button>
+      </div>
+      <LoadingLine loading={loading} />{error && <InlineError text={error} />}
+      {result && compras.length === 0 && <p className="empty-state">Nenhuma compra homologada ainda. As compras nascem na homologação de um plano.</p>}
+      <div className="list-stack">{compras.map((c) => (
+        <article className={`list-row selectable-row ${c.id === selecionada ? 'row-selected' : ''}`} key={c.id} onClick={() => setSelecionada(c.id)}>
+          <span className="row-icon row-icon-field">C</span>
+          <div className="row-main"><strong>{c.snapshot?.produto ?? 'Compra'} · {c.snapshot?.escolaNome ?? 'Escola'}</strong><small>{c.snapshot?.editalTitulo ?? '—'} · {c.quantidade.valor} {c.quantidade.unidade} · {c.snapshot?.produtorNome ?? ''}</small></div>
+          <StatusPill value={c.status} /><span className="row-price">{money(c.valorTotal.valor, c.valorTotal.moeda)}</span>
+        </article>
+      ))}</div>
+      {selecionada && <AcompanhamentoPainel base={base} compraId={selecionada} />}
+    </section>
+  );
+}
+
+function AcompanhamentoPainel({ base, compraId }: { base: string; compraId: string }) {
+  const [dados, setDados] = useState<Acompanhamento | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const carregar = useCallback(async () => {
+    try {
+      const resp = await getApi<Acompanhamento>(`${base}/api/v1/compras/${compraId}/acompanhamento`);
+      setDados(resp.data);
+      setAviso(null);
+      setErro(null);
+    } catch (cause) {
+      // 503: a compra existe, mas o evento que cria a projeção ainda está a caminho.
+      if (cause instanceof ApiError && cause.status === 503) {
+        setAviso('Acompanhamento sendo atualizado pelos eventos da compra…');
+      } else {
+        setErro(cause instanceof Error ? cause.message : 'Falha ao carregar o acompanhamento.');
+      }
+    }
+  }, [base, compraId]);
+  useEffect(() => { setDados(null); void carregar(); }, [carregar]);
+  const emAndamento = !dados || dados.status === 'PENDENTE' || dados.etapaSaga === 'EM_ANDAMENTO' || dados.etapaSaga === 'COMPENSANDO'
+    || (dados.status === 'RECEBIDA' && dados.pagamento.status !== 'LIBERADO');
+  useEffect(() => {
+    if (!emAndamento) return;
+    const timer = window.setInterval(() => void carregar(), 2000);
+    return () => window.clearInterval(timer);
+  }, [emAndamento, carregar]);
+  return (
+    <div className="cqrs-panel">
+      <div className="saga-caption">
+        <strong>Acompanhamento da compra {shortId(compraId)}</strong>
+        {emAndamento && <span className="live-refresh"><i /> Atualizando automaticamente</span>}
+      </div>
+      {aviso && <p className="hint-panel">{aviso}</p>}
+      {erro && <InlineError text={erro} />}
+      {dados && (
+        <>
+          <div className="cqrs-grid">
+            <div><span>Edital</span><strong>{dados.editalTitulo}</strong></div>
+            <div><span>Escola</span><strong>{dados.escolaNome}</strong></div>
+            <div><span>Produtor</span><strong>{dados.produtorNome}</strong></div>
+            <div><span>Produto</span><strong>{dados.produto} · {dados.quantidade.valor} {dados.quantidade.unidade}</strong></div>
+            <div><span>Status da compra</span><StatusPill value={dados.status} /></div>
+            <div><span>Etapa da SAGA</span><StatusPill value={dados.etapaSaga} /></div>
+            <div><span>Entrega</span>{dados.entrega ? <span><StatusPill value={dados.entrega.status} /> {dados.entrega.data ? formatDate(dados.entrega.data) : ''}</span> : <strong>Aguardando agendamento</strong>}</div>
+            <div><span>Pagamento</span><StatusPill value={dados.pagamento.status} /></div>
+          </div>
+          <p className="cqrs-foot">Modelo de leitura (CQRS) · versão {dados.versao} · atualizado às {formatDateTime(dados.updatedAt)}</p>
+        </>
+      )}
+    </div>
+  );
 }
 
 function CapacidadesView({ notify }: { notify: (notice: Notice) => void }) {
@@ -683,8 +822,43 @@ function CapacidadesView({ notify }: { notify: (notice: Notice) => void }) {
   </section>;
 }
 
-function EntregasView() {
-  return <UnavailableFeature title="Entregas" detail="O serviço de entregas mantém capacidades logísticas, mas ainda não implementa registros de entrega, agendamento ou confirmação de recebimento." />;
+// Entregas agendadas pela SAGA. A escola confirma o recebimento, o que libera o pagamento ao produtor.
+function EntregasView({ papel, notify }: { papel: TokenClaims['papel']; notify: (notice: Notice) => void }) {
+  const [refresh, setRefresh] = useState(0);
+  const { result, loading, error } = useRemote<Page<Entrega>>('/prefeitura/api/v1/entregas?pagina=1&tamanho=50', refresh);
+  const [busy, setBusy] = useState<string | null>(null);
+  const confirmar = async (entrega: Entrega) => {
+    setBusy(entrega.id);
+    try {
+      await mutateApi('POST', `/prefeitura/api/v1/entregas/${entrega.id}/recebimentos`, {});
+      notify({ tone: 'success', text: 'Recebimento confirmado. O pagamento ao produtor será liberado.' });
+      setRefresh((v) => v + 1);
+    } catch (cause) {
+      notify({ tone: 'error', text: cause instanceof Error ? cause.message : 'Não foi possível confirmar o recebimento.' });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <section className="content-panel">
+      <PanelTitle eyebrow="Logística das escolas" title="Entregas" description="Entregas agendadas pela confirmação das compras. A escola confirma o recebimento na chegada dos alimentos." />
+      {papel !== 'escola' && <p className="hint-panel">A confirmação de recebimento é feita pela escola: entre com o perfil Escola para confirmar.</p>}
+      <LoadingLine loading={loading} />{error && <InlineError text={error} />}
+      {result && result.data.items.length === 0 && <p className="empty-state">Nenhuma entrega agendada até o momento.</p>}
+      <div className="list-stack">{(result?.data.items ?? []).map((e) => (
+        <article className="list-row" key={e.id}>
+          <span className="row-icon row-icon-blue">E</span>
+          <div className="row-main"><strong>Entrega {shortId(e.id)} · compra {shortId(e.compraId)}</strong><small>Janela {formatDate(e.janela.inicio)} — {formatDate(e.janela.fim)}{e.recebidoEm ? ` · recebida ${formatDate(e.recebidoEm)}` : ''}</small></div>
+          <StatusPill value={e.status} />
+          {papel === 'escola' && e.status === 'AGENDADA' && (
+            <button className="button button-small button-primary" type="button" disabled={busy === e.id} onClick={() => void confirmar(e)}>
+              {busy === e.id ? 'Confirmando…' : 'Confirmar recebimento'}
+            </button>
+          )}
+        </article>
+      ))}</div>
+    </section>
+  );
 }
 
 function ProdutorPage({ claims, notify }: { claims: TokenClaims; notify: (notice: Notice) => void }) {
@@ -697,8 +871,8 @@ function ProdutorPage({ claims, notify }: { claims: TokenClaims; notify: (notice
     {tab === 'editais' && <ProducerEditals />}
     {tab === 'ofertas' && <ProducerOffers claims={claims} notify={notify} />}
     {tab === 'propostas' && <ProducerProposals claims={claims} notify={notify} />}
-    {tab === 'compras' && <ProducerPurchases />}
-    {tab === 'assistente' && <UnavailableFeature title="Assistente do produtor" detail="O serviço de assistente/RAG não está incluído na composição atual. A aplicação não gera respostas de exemplo nem afirma que a integração está disponível." />}
+    {tab === 'compras' && <ComprasView base="/produtor" />}
+    {tab === 'assistente' && <AssistenteView />}
   </>;
 }
 
@@ -708,9 +882,9 @@ function ProdutorOverview({ onSelect }: { onSelect: (tab: string) => void }) {
   return <>
     <LoadingLine loading={ofertasLoading || editaisLoading} />{ofertasError && <InlineError text={`Falha ao carregar ofertas: ${ofertasError}`} />}{editaisError && <InlineError text={`Falha ao carregar editais: ${editaisError}`} />}
     <div className="producer-hero"><div><p className="eyebrow">Painel de produção</p><h2>O próximo contrato<br />pode começar aqui.</h2><p>Veja editais abertos e mantenha suas ofertas atualizadas.</p></div><div className="producer-hero-mark" aria-hidden="true"><span>CC</span><i /><i /><i /></div></div>
-    <div className="stat-grid stat-grid-compact"><StatCard label="Editais abertos" value={editais ? String(editais.data.items.length) : '—'} detail="Oportunidades para conferir" accent="green" /><StatCard label="Ofertas ativas" value={ofertas ? String(ofertas.data.items.length) : '—'} detail="Sua produção disponível" accent="yellow" /><StatCard label="Assistente" value="Indisponível" detail="Serviço não configurado" accent="blue" /></div>
+    <div className="stat-grid stat-grid-compact"><StatCard label="Editais abertos" value={editais ? String(editais.data.items.length) : '—'} detail="Oportunidades para conferir" accent="green" /><StatCard label="Ofertas ativas" value={ofertas ? String(ofertas.data.items.length) : '—'} detail="Sua produção disponível" accent="yellow" /><StatCard label="Assistente" value="Disponível" detail="Dúvidas do PNAE e editais abertos" accent="blue" /></div>
     <div className="section-heading"><div><p className="eyebrow">Para começar</p><h2>Escolha seu próximo passo</h2></div><span className="section-rule" /></div>
-    <div className="attention-grid"><AttentionCard icon="01" title="Revise os editais" text="Confira produto, escola, quantidade e prazo de entrega." action="Explorar editais" onClick={() => onSelect('editais')} /><AttentionCard icon="02" title="Atualize sua oferta" text="Mantenha disponibilidade e unidade em dia." action="Gerenciar oferta" onClick={() => onSelect('ofertas')} /><AttentionCard icon="03" title="Tire uma dúvida" text="O assistente não está configurado neste ambiente." action="Ver situação" onClick={() => onSelect('assistente')} /></div>
+    <div className="attention-grid"><AttentionCard icon="01" title="Revise os editais" text="Confira produto, escola, quantidade e prazo de entrega." action="Explorar editais" onClick={() => onSelect('editais')} /><AttentionCard icon="02" title="Atualize sua oferta" text="Mantenha disponibilidade e unidade em dia." action="Gerenciar oferta" onClick={() => onSelect('ofertas')} /><AttentionCard icon="03" title="Tire uma dúvida" text="Pergunte sobre as regras do PNAE ou sobre editais abertos para o que você produz." action="Abrir assistente" onClick={() => onSelect('assistente')} /></div>
   </>;
 }
 
@@ -797,8 +971,89 @@ function ProducerProposals({ claims, notify }: { claims: TokenClaims; notify: (n
   return <section className="content-panel"><PanelTitle eyebrow="Participação em chamadas públicas" title="Propostas" description="Selecione um edital publicado e uma oferta ativa compatível com o item." />{editaisError && <InlineError text={`Falha ao carregar editais: ${editaisError}`} />}{offersError && <InlineError text={`Falha ao carregar ofertas: ${offersError}`} />}<form className="editor-form compact-form" onSubmit={submit}><div className="form-row"><label>Edital<select value={editalId} onChange={(event) => setEditalId(event.target.value)} required disabled={!editais?.data.items.length}><option value="">Selecione um edital</option>{editais?.data.items.map((item) => <option key={item.id} value={item.id}>{item.titulo}</option>)}</select></label><label>Item do edital<select value={itemId} onChange={(event) => setItemId(event.target.value)} required disabled={!selectedEdital?.itens?.length}><option value="">Selecione um item</option>{selectedEdital?.itens?.map((item) => <option key={item.id} value={item.id}>{item.produto} — {item.quantidade.valor} {item.quantidade.unidade}</option>)}</select></label></div><div className="form-row"><label>Sua oferta<select value={offerId} onChange={(event) => setOfferId(event.target.value)} required disabled={!compatibleOffers.length}><option value="">Selecione uma oferta compatível</option>{compatibleOffers.map((offer) => <option key={offer.id} value={offer.id}>{offer.produto} — {offer.quantidadeDisponivel.valor} {offer.quantidadeDisponivel.unidade}</option>)}</select></label><label>Quantidade ({selectedItem?.quantidade.unidade ?? 'kg'})<input value={amount} onChange={(event) => setAmount(event.target.value)} pattern="[0-9]+[.][0-9]{2}" required /></label></div><label>Preço unitário (R$)<input value={price} onChange={(event) => setPrice(event.target.value)} pattern="[0-9]+[.][0-9]{2}" required /></label><button className="button button-primary" disabled={busy || !selectedItem || !offerId || Boolean(editaisError || offersError)}>{busy ? 'Enviando…' : 'Enviar proposta'}</button></form>{!compatibleOffers.length && selectedItem && <p className="hint-panel">Nenhuma oferta ativa corresponde ao produto e à unidade deste item.</p>}<LoadingLine loading={loading} />{error && <InlineError text={error} />}{result && result.data.items.length === 0 && <p className="empty-state">Você ainda não enviou propostas.</p>}<div className="list-stack">{(result?.data.items ?? []).map((item) => <article className="list-row" key={item.id}><span className="row-icon row-icon-blue">P</span><div className="row-main"><strong>{item.snapshot?.editalTitulo ?? `Edital ${shortId(item.editalId)}`}</strong><small>{item.quantidade.valor} {item.quantidade.unidade} · produtor {shortId(claims.produtorId ?? '')}</small></div><StatusPill value={item.status} /></article>)}</div></section>;
 }
 
-function ProducerPurchases() {
-  return <UnavailableFeature title="Minhas compras" detail="O serviço de compras ainda não implementa a criação e consulta de compras; hoje são persistidas propostas. Esta tela será habilitada quando o fluxo de compras for integrado." />;
+const SUGESTOES_ASSISTENTE = [
+  'Qual o percentual mínimo da agricultura familiar no PNAE?',
+  'Qual o limite de venda por agricultor familiar por ano?',
+  'Quais editais estão abertos para mim?',
+  'Tem edital aberto para arroz?',
+];
+
+// Assistente do produtor: RAG sobre os documentos do PNAE ou tool de editais abertos (dados reais).
+function AssistenteView() {
+  const [historico, setHistorico] = useState<Array<{ pergunta: string; resposta?: RespostaAssistente; erro?: string }>>([]);
+  const [pergunta, setPergunta] = useState('');
+  const [busy, setBusy] = useState(false);
+  const enviar = async (texto: string) => {
+    const limpa = texto.trim();
+    if (limpa.length < 3 || busy) return;
+    setBusy(true);
+    setPergunta('');
+    setHistorico((h) => [...h, { pergunta: limpa }]);
+    try {
+      const resposta = await mutateApi<RespostaAssistente>('POST', '/produtor/api/v1/assistente/perguntas', { pergunta: limpa });
+      setHistorico((h) => h.map((item, i) => (i === h.length - 1 ? { ...item, resposta } : item)));
+    } catch (cause) {
+      const erro = cause instanceof Error ? cause.message : 'O assistente não respondeu.';
+      setHistorico((h) => h.map((item, i) => (i === h.length - 1 ? { ...item, erro } : item)));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="content-panel">
+      <PanelTitle eyebrow="Assistente com IA" title="Tire suas dúvidas" description="Respostas com base na legislação do PNAE e nos editais abertos no CampoConecta. O modelo roda localmente." />
+      <div className="chip-row">{SUGESTOES_ASSISTENTE.map((s) => <button key={s} type="button" className="chip" disabled={busy} onClick={() => void enviar(s)}>{s}</button>)}</div>
+      <div className="assistant-thread">
+        {historico.length === 0 && <p className="empty-state">Faça uma pergunta ou escolha uma das sugestões acima.</p>}
+        {historico.map((item, i) => (
+          <div key={i} className="assistant-turn">
+            <p className="assistant-question">{item.pergunta}</p>
+            {!item.resposta && !item.erro && <p className="loading-line">Consultando…</p>}
+            {item.erro && <InlineError text={item.erro} />}
+            {item.resposta && <RespostaCard resposta={item.resposta} />}
+          </div>
+        ))}
+      </div>
+      <form className="inline-form" onSubmit={(event) => { event.preventDefault(); void enviar(pergunta); }}>
+        <label>Sua pergunta<input value={pergunta} onChange={(event) => setPergunta(event.target.value)} minLength={3} maxLength={500} placeholder="Ex.: Que documentos preciso para participar?" /></label>
+        <button className="button button-primary" disabled={busy || pergunta.trim().length < 3}>{busy ? 'Consultando…' : 'Perguntar'}</button>
+      </form>
+    </section>
+  );
+}
+
+function RespostaCard({ resposta }: { resposta: RespostaAssistente }) {
+  return (
+    <div className="assistant-answer">
+      <div className="badge-row">
+        <span className="badge">{resposta.rota === 'ferramenta' ? 'Editais do sistema (tool)' : 'Documentos do PNAE (RAG)'}</span>
+        {resposta.usouCache && <span className="badge badge-cache">Do cache</span>}
+        {resposta.usouFallback && <span className="badge badge-fallback" title={resposta.motivoFallback ?? ''}>Sem o modelo (fallback)</span>}
+        <span className="badge badge-muted">{(resposta.latenciaMs / 1000).toFixed(1)} s</span>
+      </div>
+      <p className="assistant-text">{resposta.resposta}</p>
+      {resposta.editais.length > 0 && (
+        <div className="source-list">{resposta.editais.map((e) => (
+          <div className="source-card" key={e.editalId}>
+            <strong>{e.titulo}</strong>
+            <small>Entrega até {formatDate(e.prazoEntrega)}</small>
+            {e.itens.map((i, n) => <small key={n}>{i.produto}: faltam {i.saldo.valor} {i.saldo.unidade} · {i.escola}</small>)}
+          </div>
+        ))}</div>
+      )}
+      {resposta.fontes.length > 0 && (
+        <details className="source-details">
+          <summary>Fontes consultadas ({resposta.fontes.length})</summary>
+          <div className="source-list">{resposta.fontes.map((f) => (
+            <div className="source-card" key={f.indice}>
+              <strong>[{f.indice}] <a href={f.fonte} target="_blank" rel="noreferrer">{f.documento}</a></strong>
+              <small>{f.trecho}</small>
+            </div>
+          ))}</div>
+        </details>
+      )}
+    </div>
+  );
 }
 
 function DemoPage() {
@@ -963,7 +1218,38 @@ function DemoPage() {
         </div>
       </section>
     </div>
+    <MetricasAssistentePainel refresh={refresh} />
   </>;
+}
+
+// Indicadores do assistente (LLM como dependência falível): cache, fallback, latência e circuito.
+function MetricasAssistentePainel({ refresh }: { refresh: number }) {
+  const [auto, setAuto] = useState(0);
+  useEffect(() => {
+    const timer = window.setInterval(() => setAuto((v) => v + 1), 3000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const { result, error } = useRemote<MetricasAssistente>('/prefeitura/api/v1/assistente/metricas', refresh + auto);
+  const m = result?.data;
+  const pct = (valor: number) => `${Math.round(valor * 100)}%`;
+  const ms = (valor: number | null) => (valor === null ? '—' : `${(valor / 1000).toFixed(1)} s`);
+  return (
+    <section className="content-panel">
+      <div className="panel-heading">
+        <div><p className="eyebrow">Assistente com IA (modelo local)</p><h2>Resiliência e desempenho do LLM</h2></div>
+        {m && <span className="metric-circuit">Circuito do LLM <StatusPill value={m.circuitoLlm.estado} /></span>}
+      </div>
+      {error && <InlineError text={error} />}
+      {m && (
+        <div className="demo-overview">
+          <article><span>Perguntas respondidas</span><strong>{m.perguntas}</strong><small>{m.porRota.rag ?? 0} pelo RAG · {m.porRota.ferramenta ?? 0} pela tool</small></article>
+          <article><span>Respostas do cache</span><strong>{m.cache.acertos}</strong><small>{pct(m.cache.taxaAcerto)} das perguntas</small></article>
+          <article><span>Respostas sem o modelo (fallback)</span><strong>{m.fallback.respostas}</strong><small>{pct(m.fallback.taxa)} das perguntas</small></article>
+          <article><span>Latência com o modelo</span><strong>{ms(m.latenciaModeloMs.p50)}</strong><small>p95 {ms(m.latenciaModeloMs.p95)} · base com {m.baseConhecimento.trechos} trechos</small></article>
+        </div>
+      )}
+    </section>
+  );
 }
 
 function PanelTitle({ eyebrow, title, description }: { eyebrow: string; title: string; description: string }) {

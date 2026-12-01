@@ -51,7 +51,7 @@ servicos/<nome>/
 |---|---|
 | Editais | `POST/GET /prefeituras`, `POST /escolas`, `GET /escolas` (paginado, filtros `prefeituraId`, `ativo`), `GET /escolas/{id}`, `POST /editais`, `GET /editais` (paginado, filtros `status`, `prefeituraId`, `produto`), `GET /editais/{id}`, `PATCH /editais/{id}` (só em rascunho), `POST /editais/{id}/publicacoes`, `POST /editais/{id}/encerramentos` |
 | Ofertas | `POST/GET /produtores`, `PATCH /produtores/{id}`, `POST /ofertas`, `GET /ofertas` (paginado, filtros `ativa`, `produto`), `GET /ofertas/{id}`, `PATCH /ofertas/{id}`, `GET /reservas/{id}` (reservas gravadas pela SAGA) |
-| Compras | `POST /propostas`, `GET /propostas` (paginado, filtros `editalId`, `status`, `produtorId`), `GET /propostas/{id}`; validação de referências via HTTP e snapshot histórico |
+| Compras | `POST /propostas`, `GET /propostas` (paginado, filtros `editalId`, `status`, `produtorId`), `GET /propostas/{id}`, `GET /compras` (paginado, filtros `status`, `editalId`, `escolaId`, `produtorId`), `GET /compras/{id}` (estado da SAGA e links HATEOAS), `GET /compras/{id}/acompanhamento` (projeção CQRS); validação de referências via HTTP e snapshot histórico |
 | Entregas | `POST /capacidades`, `GET /capacidades` (paginado, filtros `escolaId`, `inicioDesde`, `inicioAte`), `GET /capacidades/{id}`, `PATCH /capacidades/{id}` (não reduz abaixo do reservado), `GET /entregas` (paginado, filtros `status`, `escolaId`, `compraId`, `produtorId`, `inicioDesde`, `inicioAte`), `GET /entregas/{id}`; validação de janelas e proteção contra sobreposição |
 
 Todos os `POST` exigem `Idempotency-Key` (UUID). Reenvio igual devolve a resposta original com `Idempotent-Replayed: true`; mesma chave com outro corpo devolve `409`.
