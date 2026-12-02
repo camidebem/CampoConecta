@@ -754,8 +754,10 @@ function AcompanhamentoPainel({ base, compraId }: { base: string; compraId: stri
     }
   }, [base, compraId]);
   useEffect(() => { setDados(null); void carregar(); }, [carregar]);
-  const emAndamento = !dados || dados.status === 'PENDENTE' || dados.etapaSaga === 'EM_ANDAMENTO' || dados.etapaSaga === 'COMPENSANDO'
-    || (dados.status === 'RECEBIDA' && dados.pagamento.status !== 'LIBERADO');
+  // Atualiza sozinho até a compra chegar a um estado final (cancelada, ou recebida com pagamento
+  // liberado). Assim a tela muda quando a escola confirma o recebimento em outra aba.
+  const emAndamento = !dados || (dados.status !== 'CANCELADA'
+    && !(dados.status === 'RECEBIDA' && dados.pagamento.status === 'LIBERADO'));
   useEffect(() => {
     if (!emAndamento) return;
     const timer = window.setInterval(() => void carregar(), 2000);
@@ -1266,7 +1268,9 @@ function InlineError({ text }: { text: string }) {
 }
 
 function formatDate(value: string) {
-  const date = new Date(value);
+  // Data sem horário ("2026-12-01") é lida pelo JavaScript como meia-noite em UTC, o que no
+  // fuso de Brasília vira o dia anterior. Meio-dia local evita essa troca de dia.
+  const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' });
 }
 
