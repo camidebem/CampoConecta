@@ -754,8 +754,10 @@ function AcompanhamentoPainel({ base, compraId }: { base: string; compraId: stri
     }
   }, [base, compraId]);
   useEffect(() => { setDados(null); void carregar(); }, [carregar]);
-  const emAndamento = !dados || dados.status === 'PENDENTE' || dados.etapaSaga === 'EM_ANDAMENTO' || dados.etapaSaga === 'COMPENSANDO'
-    || (dados.status === 'RECEBIDA' && dados.pagamento.status !== 'LIBERADO');
+  // Atualiza sozinho até a compra chegar a um estado final (cancelada, ou recebida com pagamento
+  // liberado). Assim a tela muda quando a escola confirma o recebimento em outra aba.
+  const emAndamento = !dados || (dados.status !== 'CANCELADA'
+    && !(dados.status === 'RECEBIDA' && dados.pagamento.status === 'LIBERADO'));
   useEffect(() => {
     if (!emAndamento) return;
     const timer = window.setInterval(() => void carregar(), 2000);

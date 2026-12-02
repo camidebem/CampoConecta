@@ -249,8 +249,8 @@ Contrato completo, com exemplos de resposta: [`docs/parte4/02-assistente-rag.md`
 
 Todo trecho começa do mesmo estado, para que ninguém dependa da gravação de outra pessoa:
 
-1. Sistema subido do zero: `docker compose down -v` e `docker compose up -d --build --wait`.
-2. Script de dados de demonstração (D-09) executado. Ele precisa criar:
+1. Sistema subido com os bancos de negócio limpos. **Não usar `docker compose down -v`**: ele apaga também o modelo do Ollama (alguns GB) e a base vetorial do assistente. Os comandos certos estão no início de [`scripts/dados-demonstracao.py`](../../scripts/dados-demonstracao.py). Para zerar as métricas e o cache do assistente sem tocar na base vetorial (no PowerShell): `docker compose exec pg-assistente sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -c ''TRUNCATE registro_pergunta, cache_resposta;'''`.
+2. Script de dados de demonstração (D-09, [`scripts/dados-demonstracao.py`](../../scripts/dados-demonstracao.py)) executado. Ele cria:
    - uma prefeitura, escolas e produtores com ofertas;
    - **um edital publicado com propostas recebidas, pronto para homologar** (trecho 3);
    - **uma escola sem capacidade logística** e uma proposta para ela, pronta para homologar (trecho 4);
