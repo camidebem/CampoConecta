@@ -1,4 +1,4 @@
-# Serviços, redes e mensageria — frente do José
+# Serviços, redes e mensageria
 
 ## Escopo entregue
 
@@ -32,8 +32,8 @@ começar, o reenvio da mesma operação ainda pode recuperar a resposta original
 | Cada serviço de domínio | `aplicacao`, `mensageria`, `dados-<serviço>` |
 | Cada PostgreSQL | somente `dados-<serviço>`, interna |
 | RabbitMQ | somente `mensageria`, interna |
-| BFFs, após integração do Daniel | `borda`, `aplicacao` |
-| Gateway, após integração do Daniel | somente `borda` |
+| BFFs | `borda`, `aplicacao` |
+| Gateway | somente `borda` |
 
 Os serviços participam de `mensageria` porque serão os participantes da SAGA.
 Compartilhar `aplicacao` não dá acesso a bancos: estes não participam dessa rede
@@ -64,12 +64,13 @@ O período inicial de 60 segundos acomoda a criação dos volumes na primeira su
 
 ## Limites de integração
 
-Esta frente preserva a limitação do modelo base: serviços ainda não validam JWT
-nem autorizam recursos por usuário. Em Compras, `produtorId` é obtido da oferta
-consultada, mas isso não prova que o solicitante é aquele produtor. Antes de
-expor essa operação pelo BFF, é necessário validar o vínculo com a identidade.
-Entregas ainda não verifica o vínculo institucional de `escolaId`, pendente no
-ADR 0006. `JWT_SECRET` está reservado no `.env.example` para a frente de borda.
+A composição da Parte 3 preserva a limitação do modelo base: serviços ainda
+não validam JWT nem autorizam recursos por usuário. Em Compras, `produtorId` é
+obtido da oferta consultada, mas isso não prova que o solicitante é aquele
+produtor. Antes de expor essa operação pelo BFF, é necessário validar o vínculo
+com a identidade. Entregas ainda não verifica o vínculo institucional de
+`escolaId`, pendente no ADR 0006. `JWT_SECRET` está reservado no `.env.example`
+para a camada de borda.
 
 As operações de proposta não criam Compra; homologação, reserva, agendamento,
 recebimento e pagamento continuam fora desta implementação. Não há

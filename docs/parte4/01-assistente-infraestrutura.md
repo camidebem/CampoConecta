@@ -54,7 +54,7 @@ Medido em 30/11/2026 numa máquina com Ryzen 5 7535HS (6 núcleos), 23 GB de RAM
 
 ### 3.3 Observação para a avaliação do RAG
 
-Sem recuperação, o modelo respondeu que PNAE significa "Programa Nacional de **Aquisição de Alimentos**" (o correto é "Programa Nacional de **Alimentação Escolar**"). Esse tipo de erro é o que a avaliação com e sem recuperação (C-11) deve mostrar.
+Sem recuperação, o modelo respondeu que PNAE significa "Programa Nacional de **Aquisição de Alimentos**" (o correto é "Programa Nacional de **Alimentação Escolar**"). Esse tipo de erro é o que a avaliação com e sem recuperação deve mostrar.
 
 ## 4. Como subir
 

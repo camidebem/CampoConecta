@@ -1,4 +1,4 @@
-"""Testes unitários do fluxo de recebimento e liberação de pagamento (J-10).
+"""Testes unitários do fluxo de recebimento e liberação de pagamento.
 
 Executa localmente sem exigir Docker/PostgreSQL:
     python3 scripts/testar-recebimento-pagamento.py

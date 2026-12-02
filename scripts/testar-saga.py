@@ -2,7 +2,7 @@
 
 Simula os 4 bancos e o transporte outbox -> consumidor em memória, validando:
 1. Caminho feliz: homologação -> AlocarDemanda -> ReservarOferta -> AgendarEntrega -> CONFIRMADA;
-2. Cenário de falha J-08: escola sem capacidade -> AgendamentoRejeitado -> LiberarOferta -> LiberarDemanda -> CANCELADA;
+2. Cenário de falha: escola sem capacidade -> AgendamentoRejeitado -> LiberarOferta -> LiberarDemanda -> CANCELADA;
 3. Idempotência por (compraId, operationId) e comando tardio após compensação.
 
 Uso:

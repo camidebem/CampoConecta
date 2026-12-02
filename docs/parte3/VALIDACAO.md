@@ -1,4 +1,4 @@
-# Validação da frente de serviços, redes e mensageria
+# Validação de serviços, redes e mensageria
 
 Data: 17/11/2026. Ambiente: Ubuntu no WSL 2, Docker Engine 29.1.3 e
 Docker Compose 2.40.3. As credenciais de execução foram geradas no `.env` local,

@@ -1,4 +1,4 @@
-"""Testes unitários de outbox, relay, inbox e consumidor reutilizável (J-01 e J-02).
+"""Testes unitários de outbox, relay, inbox e consumidor reutilizável.
 
 Executa localmente sem exigir Docker, PostgreSQL ou RabbitMQ:
     python3 scripts/testar-mensageria.py

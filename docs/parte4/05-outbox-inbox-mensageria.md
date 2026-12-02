@@ -1,4 +1,4 @@
-# Outbox transacional, inbox e consumidor reutilizável (J-01 e J-02)
+# Outbox transacional, inbox e consumidor reutilizável
 
 Implementação base de mensageria confiável nos quatro serviços de domínio (`editais`, `ofertas`, `compras` e `entregas`), seguindo [`docs/parte2/02-dados-outbox.md`](../parte2/02-dados-outbox.md) §7–§9 e [`docs/parte2/06-mensagens.md`](../parte2/06-mensagens.md).
 
@@ -11,8 +11,8 @@ Em cada um dos quatro bancos (`20261201_0200_outbox_inbox.sql`):
 
 Em `compras` (`20261201_0210_saga.sql`):
 
-- `saga_compra`: estado persistido da SAGA (`compra_id` único e `estado` em `EM_ANDAMENTO`, `COMPENSANDO`, `CONCLUIDA`, `CANCELADA`) — lido por `GET /compras` e `GET /compras/{id}` (`C-03`) para expor `estadoSaga`.
-- `saga_operacao`: histórico ordenado de comandos de execução e compensação — lido por `GET /compras/{id}/saga` (`J-09`).
+- `saga_compra`: estado persistido da SAGA (`compra_id` único e `estado` em `EM_ANDAMENTO`, `COMPENSANDO`, `CONCLUIDA`, `CANCELADA`) — lido por `GET /compras` e `GET /compras/{id}` para expor `estadoSaga`.
+- `saga_operacao`: histórico ordenado de comandos de execução e compensação — lido por `GET /compras/{id}/saga`.
 
 ## 2. Como publicar pelo outbox (`app/outbox.py`)
 
@@ -54,9 +54,9 @@ O `RelayOutbox` sobe automaticamente no `lifespan` de cada serviço quando `RABB
 - publica com `confirm_delivery()` (*publisher confirm*) e `delivery_mode=2`;
 - em falha, aplica backoff exponencial (`1s, 2s, 4s, 8s, 16s`) com *jitter* de ±20%; após 5 tentativas, marca `status = 'FALHA'` com alerta em log (sem descarte silencioso).
 
-## 3. Como reutilizar o consumidor (`app/mensageria.py`) — guia para C-05
+## 3. Como reutilizar o consumidor (`app/mensageria.py`)
 
-Qualquer consumidor (orquestrador da SAGA, participantes, recebimento ou projetor CQRS `C-05`) registra handlers sobre a mesma classe `Consumidor` e a mesma tabela `inbox`:
+Qualquer consumidor (orquestrador da SAGA, participantes, recebimento ou projetor CQRS) registra handlers sobre a mesma classe `Consumidor` e a mesma tabela `inbox`:
 
 ```python
 from .mensageria import Consumidor, ErroPermanente, ErroTransitorio

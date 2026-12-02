@@ -1,4 +1,4 @@
-"""Testes unitários do algoritmo determinístico de alocação e validações de plano (J-03).
+"""Testes unitários do algoritmo determinístico de alocação e validações de plano.
 
 Executa localmente sem exigir Docker/PostgreSQL:
     python3 scripts/testar-planos.py

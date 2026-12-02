@@ -382,7 +382,7 @@ Os contratos também podem ser abertos em qualquer visualizador OpenAPI (por exe
 | CQRS | 10% | [`03-cqrs.md`](docs/parte2/03-cqrs.md) |
 | Apresentação e arguição | 5% | demonstração oral a partir destes documentos |
 
-### Ajustes após a devolutiva da Parte 2
+### Ajustes após a revisão da Parte 2
 
 | Apontamento | Antes | Depois |
 |---|---|---|
