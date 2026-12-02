@@ -5,7 +5,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/GCC129-Sistemas_Distribu%C3%ADdos-1F6FEB?style=for-the-badge" alt="GCC129 — Sistemas Distribuídos" />
   <img src="https://img.shields.io/badge/Per%C3%ADodo-2026%2F2-2EA44F?style=for-the-badge" alt="Período 2026/2" />
-  <img src="https://img.shields.io/badge/Status-Em_desenvolvimento-DBAB09?style=for-the-badge" alt="Status: em desenvolvimento" />
+  <img src="https://img.shields.io/badge/Status-Conclu%C3%ADdo-2EA44F?style=for-the-badge" alt="Status: concluído" />
   <img src="https://img.shields.io/badge/Lei_11.947%2F2009-PNAE-0B7285?style=for-the-badge" alt="Lei 11.947/2009 — PNAE" />
 </p>
 
@@ -27,6 +27,17 @@
   <img src="https://img.shields.io/badge/LangChain-1C3C3C?style=for-the-badge&logo=langchain&logoColor=white" alt="LangChain" />
   <img src="https://img.shields.io/badge/RAG-Base_vetorial-8B5CF6?style=for-the-badge" alt="RAG" />
   <img src="https://img.shields.io/badge/LLM-Como_servi%C3%A7o_distribu%C3%ADdo-8B5CF6?style=for-the-badge" alt="LLM como serviço distribuído" />
+</p>
+
+<p align="center">
+  <a href="https://drive.google.com/drive/folders/1-EZi5N_uPeg2DYFY2OuXcRTfX36OiLTr?usp=sharing">
+    <img src="https://img.shields.io/badge/%E2%96%B6_V%C3%ADdeos_da_apresenta%C3%A7%C3%A3o-Parte_4-4285F4?style=for-the-badge&logo=googledrive&logoColor=white" alt="Vídeos da apresentação — Parte 4" />
+  </a>
+</p>
+
+<p align="center">
+  🎬 <strong>Apresentação da Parte 4:</strong> os vídeos da entrega estão na
+  <a href="https://drive.google.com/drive/folders/1-EZi5N_uPeg2DYFY2OuXcRTfX36OiLTr?usp=sharing"><strong>pasta do Google Drive</strong></a>.
 </p>
 
 ## 🌱 Sobre o Projeto
@@ -341,8 +352,6 @@ A documentação da **Parte 2 (arquitetura)** fica em `docs/`. O ponto de partid
 | [Catálogo de mensagens](docs/parte2/06-mensagens.md) | Envelope, comandos, respostas, eventos, roteamento no RabbitMQ e versionamento |
 | [Princípios e padrões](docs/parte2/08-padroes-e-principios.md) | SOLID, padrões GoF e padrões arquiteturais aplicados ao projeto |
 | [ADRs](docs/adr/README.md) | Decisões registradas com contexto, alternativas consideradas e consequências |
-| [Plano de trabalho](docs/planejamento/plano-parte2.md) | Distribuição das frentes, tarefas e matriz de fechamento |
-| [Plano da Parte 4](docs/planejamento/plano-parte4.md) | Sistema em funcionamento: front, SAGA, CQRS, assistente com LLM local, divisão e prazos |
 
 > A Parte 2 é documental: não há sistema em execução nesta etapa. A implementação, os containers e a integração de LLM pertencem às Partes 3 e 4.
 
@@ -407,9 +416,12 @@ A SAGA, o outbox/relay e a projeção CQRS estão **projetados** na Parte 2. A i
   </tr>
 </table>
 
-## Parte 3
+## 🎬 Vídeos das entregas
 
-[Vídeo de apresentação de todos os integrantes — terceira etapa](https://drive.google.com/file/d/1mvpnf018JTYjkTYtWUa8cwXK-2PbKOam/view?usp=sharing)
+| Etapa | Vídeo |
+|---|---|
+| **Parte 4 — entrega final** | [Apresentação completa, com os quatro trechos e o sistema em execução](https://drive.google.com/drive/folders/1-EZi5N_uPeg2DYFY2OuXcRTfX36OiLTr?usp=sharing) |
+| Parte 3 | [Apresentação de todos os integrantes — terceira etapa](https://drive.google.com/file/d/1mvpnf018JTYjkTYtWUa8cwXK-2PbKOam/view?usp=sharing) |
 
 ### Sistema rodando: apenas comandos
 
